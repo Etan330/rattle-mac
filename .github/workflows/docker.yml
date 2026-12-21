@@ -38,8 +38,11 @@ jobs:
         id: cfg
         run: |
           TARGET="${{ github.event.inputs.target || 'antt' }}"
+          OWNER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          TAG_REF="$(echo '${{ github.ref_name }}' | tr '[:upper:]' '[:lower:]')"
           echo "target=${TARGET}" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${{ github.repository_owner }}/rattle-mac-${TARGET}" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${OWNER}/rattle-mac-${TARGET}" >> "$GITHUB_OUTPUT"
+          echo "tag_ref=${TAG_REF}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/build-push-action@v6
         with:
@@ -50,6 +53,6 @@ jobs:
           push: true
           tags: |
             ${{ steps.cfg.outputs.image }}:latest
-            ${{ steps.cfg.outputs.image }}:${{ github.ref_name }}
+            ${{ steps.cfg.outputs.image }}:${{ steps.cfg.outputs.tag_ref }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

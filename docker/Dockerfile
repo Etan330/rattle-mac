@@ -55,20 +55,26 @@ FROM base AS antt
 
 ARG RATTLE_REPO=https://github.com/anthropics/rattle.git
 ARG RATTLE_REF=main
+ARG CARGO_BUILD_JOBS=2
 
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal \
-  && git clone --depth 1 --branch "${RATTLE_REF}" "${RATTLE_REPO}" /opt/rattle \
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none \
+  && git clone --depth 1 --filter=blob:none --sparse --branch "${RATTLE_REF}" "${RATTLE_REPO}" /opt/rattle \
+  && cd /opt/rattle \
+  && git sparse-checkout set --no-cone /antt '!/antt/mathlib' \
   && cd /opt/rattle/antt \
-  && cargo build --release -p antt -p antt-core \
+  && CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS}" cargo build --release -p antt -p antt-core \
   && ln -s /opt/rattle/antt/target/release/antt /usr/local/bin/antt \
   && ln -s /opt/rattle/antt/target/release/antt-core /usr/local/bin/antt-core \
-  && rm -rf /opt/rattle/antt/target/release/deps /opt/rattle/antt/target/release/build
+  && /usr/local/bin/antt --help >/dev/null \
+  && rm -rf /opt/rattle/antt/target/release/deps /opt/rattle/antt/target/release/build /opt/rattle/antt/target/release/incremental /root/.cargo/registry
 
 FROM antt AS rattle-full
 
 # Upstream note (anthropics/rattle/rattle/README.md):
 # Bootstrapping the full self-hosted Rattle compiler takes 4-6 hours on 12 cores with 32 GiB RAM.
-RUN rustup target add x86_64-unknown-linux-musl \
+RUN cd /opt/rattle \
+  && git sparse-checkout add /rattle /x86-model \
+  && rustup target add x86_64-unknown-linux-musl \
   && cd /opt/rattle/rattle \
   && ./bootstrap.sh \
   && ln -s /opt/rattle/rattle/build/rattle /usr/local/bin/rattle
