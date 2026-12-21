@@ -6,6 +6,7 @@ import {
   loadConfig,
   saveConfig,
   validateAutoSleep,
+  type DockerBuildTarget,
   type EngineChoice,
 } from '../core/config.js';
 import {
@@ -17,15 +18,16 @@ import {
 import { defaultCheckCommand, defaultProveCommand } from '../core/project.js';
 import { assertDarwin, probeMacEnvironment } from '../platform/darwin.js';
 import { formatDurationCompact } from '../providers/auto-sleep.js';
+import { RosettaDockerProvider } from '../providers/rosetta-docker.js';
 import { runMcpServer } from '../mcp/server.js';
 import { parseVerificationOutput } from '../remap/diagnostics.js';
 import { installUpstreamSkills } from '../skills/installer.js';
-import { validateDockerRef } from '../exec/shell-escape.js';
+import { validateDockerRef, validateGitRef } from '../exec/shell-escape.js';
 import { planSync } from '../sync/planner.js';
 import { createProvider, ensureGitignoreHasStateDir, resolveProject } from './context.js';
 import { scaffoldProject } from './scaffold.js';
 
-export const CLI_VERSION = '0.2.1';
+export const CLI_VERSION = '0.3.0';
 
 interface ParsedFlags {
   positionals: string[];
@@ -39,11 +41,14 @@ interface ParsedFlags {
   test: boolean;
   recheckCore: boolean;
   unproved: boolean;
+  noCache: boolean;
   confirmDisableAutoSleep: boolean;
   engine?: EngineChoice;
   host?: string;
   remoteDir?: string;
   image?: string;
+  ref?: string;
+  jobs?: number;
   target?: string;
   only?: string;
   scaffold?: 'rattle' | 'antt';
@@ -64,6 +69,7 @@ function parseCliArgs(argv: readonly string[]): ParsedFlags {
     test: false,
     recheckCore: false,
     unproved: false,
+    noCache: false,
     confirmDisableAutoSleep: false,
     cwd: process.cwd(),
   };
@@ -115,6 +121,9 @@ function parseCliArgs(argv: readonly string[]): ParsedFlags {
       case '--unproved':
         flags.unproved = true;
         break;
+      case '--no-cache':
+        flags.noCache = true;
+        break;
       case '--confirm-disable-auto-sleep':
         flags.confirmDisableAutoSleep = true;
         break;
@@ -138,6 +147,21 @@ function parseCliArgs(argv: readonly string[]): ParsedFlags {
       case '--image':
         flags.image = validateDockerRef(takeValue());
         break;
+      case '--ref':
+        flags.ref = validateGitRef(takeValue());
+        break;
+      case '--jobs': {
+        const raw = takeValue();
+        const parsed = Number(raw);
+        if (!Number.isInteger(parsed) || parsed < 1 || parsed > 32) {
+          throw new RattleMacError(`Invalid --jobs value "${raw}". Expected an integer between 1 and 32.`, {
+            exitCode: EXIT_ENV_ERROR,
+            code: 'INVALID_FLAG',
+          });
+        }
+        flags.jobs = parsed;
+        break;
+      }
       case '--target':
         flags.target = takeValue();
         break;
@@ -196,7 +220,8 @@ Usage:
 Commands:
   doctor            Inspect macOS RAM, Rosetta 2, docker/ssh/rsync & remote engine readiness
   init              Create .rattlemac.json (optional: --scaffold rattle|antt, --install-skills)
-  up                Start or verify the active engine (local Rosetta 2 / BYO-SSH / cloud VM)
+  build-image       Build local linux/amd64 image from official anthropics/rattle source (zero third-party binaries)
+  up                Start or verify the active engine (builds rattle-mac-antt:local on first use if missing)
   check             Sync safely + fast check (allows holes; remaps errors to local Mac paths)
   prove             Sync safely + full verification (exit 3 on sorry/admit/open goals)
   status            Show active engine, connection status, runtime, and auto-sleep countdown
@@ -208,8 +233,11 @@ Common options:
   --engine <mode>                auto | ssh | rosetta-docker | cloud
   --host <user@host>             SSH target host (BYO-SSH mode)
   --remote-dir <path>            Remote absolute POSIX workspace path
-  --image <docker-image>         Container image for rosetta-docker mode
-  --target <target>              Bazel target (//:main) or AnTT dir (src)
+  --image <docker-image>         Local container image tag for rosetta-docker mode
+  --ref <git-ref>                Official anthropics/rattle commit SHA/branch/tag for build-image
+  --jobs <n>                     Cargo parallel build jobs for build-image (1-32, default: 2)
+  --no-cache                     Disable Docker build layer cache for build-image
+  --target <target>              Bazel target (//:main), AnTT dir (src), or build target (antt|rattle-full)
   --only <prefix>                Filter Rattle .dev check output by function prefix
   --unproved                     Fast syntax/type check via rattle-check --unproved (no proofs)
   --dry-run                      Preview safe sync plan without syncing or executing
@@ -380,6 +408,59 @@ async function handleInit(flags: ParsedFlags): Promise<number> {
   return EXIT_VERIFIED;
 }
 
+async function handleBuildImage(flags: ParsedFlags): Promise<number> {
+  const cfg = loadConfig(flags.cwd);
+  const project = resolveProject(flags.cwd, cfg);
+
+  let target: DockerBuildTarget;
+  if (flags.target === undefined) {
+    target = cfg?.rosettaDocker?.buildTarget ?? (project.kind === 'rattle-bazel' ? 'rattle-full' : 'antt');
+  } else if (flags.target === 'antt' || flags.target === 'rattle-full') {
+    target = flags.target;
+  } else {
+    throw new RattleMacError(
+      `Invalid --target value "${flags.target}" for build-image. Expected "antt" or "rattle-full".`,
+      { exitCode: EXIT_ENV_ERROR, code: 'INVALID_FLAG' },
+    );
+  }
+
+  const provider = await createProvider({
+    rootDir: flags.cwd,
+    config: cfg,
+    engineOverride: 'rosetta-docker',
+    imageOverride: flags.image,
+    rattleRefOverride: flags.ref,
+    buildJobsOverride: flags.jobs,
+    streamBuildOutput: !flags.json,
+  });
+  if (!(provider instanceof RosettaDockerProvider)) {
+    throw new RattleMacError('build-image requires the rosetta-docker engine.', {
+      exitCode: EXIT_ENV_ERROR,
+      code: 'INVALID_ENGINE',
+    });
+  }
+
+  const res = await provider.buildLocalImage({
+    target,
+    rattleRef: flags.ref,
+    image: flags.image,
+    jobs: flags.jobs,
+    noCache: flags.noCache,
+    forceLowRam: flags.force,
+    streamOutput: !flags.json,
+  });
+
+  if (flags.json) {
+    writeOut(JSON.stringify(res, null, 2));
+    return EXIT_VERIFIED;
+  }
+
+  writeOut(
+    `[build] Built ${res.image} (target=${res.target}) from ${res.rattleRepo}@${res.rattleRef.slice(0, 12)} in ${(res.durationMs / 1000).toFixed(1)}s`,
+  );
+  return EXIT_VERIFIED;
+}
+
 async function handleUp(flags: ParsedFlags): Promise<number> {
   const cfg = loadConfig(flags.cwd);
   if (flags.autoSleepMinutes !== undefined) {
@@ -395,6 +476,9 @@ async function handleUp(flags: ParsedFlags): Promise<number> {
     hostOverride: flags.host,
     remoteDirOverride: flags.remoteDir,
     imageOverride: flags.image,
+    rattleRefOverride: flags.ref,
+    buildJobsOverride: flags.jobs,
+    streamBuildOutput: !flags.json,
     autoSleepMinutesOverride: flags.autoSleepMinutes,
   });
   const res = await provider.up();
@@ -689,6 +773,8 @@ export async function main(argv: readonly string[]): Promise<number> {
         return await handleDoctor(flags);
       case 'init':
         return await handleInit(flags);
+      case 'build-image':
+        return await handleBuildImage(flags);
       case 'up':
         return await handleUp(flags);
       case 'check':

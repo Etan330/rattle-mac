@@ -1,10 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { RosettaDockerConfig } from '../core/config.js';
+import { fileURLToPath } from 'node:url';
+import {
+  DEFAULT_LOCAL_ANTT_IMAGE,
+  DEFAULT_LOCAL_RATTLE_IMAGE,
+  DEFAULT_RATTLE_REF,
+  OFFICIAL_RATTLE_REPO,
+  type DockerBuildTarget,
+  type RosettaDockerConfig,
+} from '../core/config.js';
 import { EXIT_ENV_ERROR, RattleMacError } from '../core/exit-codes.js';
 import { loadState, saveState, stateDir } from '../core/state.js';
 import { runProcess, type ProcessRunner, type RunProcessResult } from '../exec/runner.js';
-import { validateDockerRef, validateRemoteDir } from '../exec/shell-escape.js';
+import { validateDockerRef, validateGitRef, validateRemoteDir } from '../exec/shell-escape.js';
 import { probeMacEnvironment } from '../platform/darwin.js';
 import { executeSync, type ExecuteSyncResult } from '../sync/rsync.js';
 import type { SyncPlan } from '../sync/planner.js';
@@ -25,6 +33,42 @@ export interface RosettaDockerProviderOptions {
   dockerBin?: string;
   rsyncBin?: string;
   runner?: ProcessRunner;
+  streamBuildOutput?: boolean;
+}
+
+export interface BuildLocalImageResult {
+  image: string;
+  target: DockerBuildTarget;
+  rattleRepo: string;
+  rattleRef: string;
+  jobs: number;
+  durationMs: number;
+  dockerDir: string;
+}
+
+/**
+ * Resolves the bundled `docker/` directory containing `Dockerfile`.
+ * Works both from compiled `dist/providers/` and test `.test-dist/src/providers/`.
+ */
+export function resolveBundledDockerDir(): string {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.resolve(here, '../../docker'),
+    path.resolve(here, '../../../docker'),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'Dockerfile'))) {
+      return dir;
+    }
+  }
+  throw new RattleMacError(
+    `Bundled Dockerfile not found (checked: ${candidates.join(', ')}).`,
+    {
+      exitCode: EXIT_ENV_ERROR,
+      code: 'DOCKERFILE_NOT_FOUND',
+      hint: 'Reinstall rattle-mac so the bundled docker/Dockerfile directory is present.',
+    },
+  );
 }
 
 /**
@@ -43,6 +87,7 @@ export class RosettaDockerProvider implements EngineProvider {
   private readonly runner: ProcessRunner;
   private readonly stagingDir: string;
   private readonly explicitDockerBin: boolean;
+  private readonly streamBuildOutput: boolean;
 
   constructor(opts: RosettaDockerProviderOptions) {
     this.rootDir = opts.rootDir;
@@ -51,6 +96,9 @@ export class RosettaDockerProvider implements EngineProvider {
       image: validateDockerRef(opts.dockerConfig.image),
       containerName: validateDockerRef(opts.dockerConfig.containerName),
       workdir: validateRemoteDir(opts.dockerConfig.workdir),
+      ...(opts.dockerConfig.rattleRef !== undefined
+        ? { rattleRef: validateGitRef(opts.dockerConfig.rattleRef) }
+        : {}),
     };
     this.remoteRoot = this.cfg.workdir;
     this.autoSleepMinutes = opts.autoSleepMinutes;
@@ -59,6 +107,7 @@ export class RosettaDockerProvider implements EngineProvider {
     this.rsyncBin = opts.rsyncBin ?? '/usr/bin/rsync';
     this.runner = opts.runner ?? runProcess;
     this.stagingDir = path.join(stateDir(opts.rootDir), 'staging');
+    this.streamBuildOutput = opts.streamBuildOutput ?? true;
   }
 
   private async resolveDockerBin(): Promise<string> {
@@ -127,6 +176,116 @@ export class RosettaDockerProvider implements EngineProvider {
     };
   }
 
+  async buildLocalImage(opts: {
+    target?: DockerBuildTarget;
+    rattleRef?: string;
+    image?: string;
+    jobs?: number;
+    noCache?: boolean;
+    forceLowRam?: boolean;
+    streamOutput?: boolean;
+  } = {}): Promise<BuildLocalImageResult> {
+    const report = await this.doctor();
+    if (!report.ok) {
+      const firstFail = report.checks.find((c) => !c.ok);
+      throw new RattleMacError(
+        `Local Rosetta 2 Docker check failed: ${firstFail?.name ?? 'unknown'} (${firstFail?.detail ?? ''})`,
+        {
+          exitCode: EXIT_ENV_ERROR,
+          code: 'DOCKER_DOCTOR_FAILED',
+          hint: firstFail?.hint,
+        },
+      );
+    }
+
+    const target: DockerBuildTarget = opts.target ?? this.cfg.buildTarget ?? 'antt';
+    const rattleRef = validateGitRef(opts.rattleRef ?? this.cfg.rattleRef ?? DEFAULT_RATTLE_REF);
+    const imageTag = validateDockerRef(
+      opts.image ?? (target === 'rattle-full' ? DEFAULT_LOCAL_RATTLE_IMAGE : DEFAULT_LOCAL_ANTT_IMAGE),
+    );
+    const jobs = opts.jobs ?? this.cfg.buildJobs ?? 2;
+    if (!Number.isInteger(jobs) || jobs < 1 || jobs > 32) {
+      throw new RattleMacError(
+        `Invalid build jobs count (${String(jobs)}). Must be an integer between 1 and 32.`,
+        { exitCode: EXIT_ENV_ERROR, code: 'INVALID_BUILD_JOBS' },
+      );
+    }
+
+    if (
+      target === 'rattle-full' &&
+      report.memoryGiB !== null &&
+      report.memoryGiB < 32 &&
+      !this.cfg.allowLowRam &&
+      !opts.forceLowRam
+    ) {
+      throw new RattleMacError(
+        `Refusing local full Rattle bootstrap on ${report.memoryGiB} GiB RAM (upstream requires >= 32 GiB RAM and 4–6h).`,
+        {
+          exitCode: EXIT_ENV_ERROR,
+          code: 'INSUFFICIENT_RAM_FOR_BOOTSTRAP',
+          hint: 'Use a remote x86-64 Linux host (`--engine ssh` + scripts/setup-remote-linux.sh --with-rattle-bootstrap), build AnTT locally with `--target antt`, or pass `--force` to override.',
+        },
+      );
+    }
+
+    const dockerDir = resolveBundledDockerDir();
+    const dockerBin = await this.resolveDockerBin();
+    const timeoutMs = target === 'rattle-full' ? 28_800_000 : 2_400_000;
+    const streamOutput = opts.streamOutput ?? this.streamBuildOutput;
+
+    const buildArgs = [
+      'build',
+      '--platform',
+      'linux/amd64',
+      '--target',
+      target,
+      '--build-arg',
+      `RATTLE_REPO=${OFFICIAL_RATTLE_REPO}`,
+      '--build-arg',
+      `RATTLE_REF=${rattleRef}`,
+      '--build-arg',
+      `CARGO_BUILD_JOBS=${String(jobs)}`,
+      ...(opts.noCache ? ['--no-cache'] : []),
+      '-t',
+      imageTag,
+      '-f',
+      path.join(dockerDir, 'Dockerfile'),
+      dockerDir,
+    ];
+
+    const res = await this.runner(dockerBin, buildArgs, {
+      timeoutMs,
+      ...(streamOutput
+        ? {
+            onStdout: (chunk: string) => process.stderr.write(chunk),
+            onStderr: (chunk: string) => process.stderr.write(chunk),
+          }
+        : {}),
+    });
+
+    if (res.exitCode !== 0) {
+      const tail = (res.stderr || res.stdout).trim().split('\n').slice(-20).join('\n');
+      throw new RattleMacError(
+        `Failed to build local image "${imageTag}" (target=${target}) from ${OFFICIAL_RATTLE_REPO}@${rattleRef.slice(0, 12)}${tail ? `:\n${tail}` : ''}`,
+        {
+          exitCode: EXIT_ENV_ERROR,
+          code: 'DOCKER_BUILD_FAILED',
+          hint: 'Ensure OrbStack/Docker has sufficient RAM (8+ GiB allocated inside OrbStack for AnTT) and network access to GitHub/crates.io.',
+        },
+      );
+    }
+
+    return {
+      image: imageTag,
+      target,
+      rattleRepo: OFFICIAL_RATTLE_REPO,
+      rattleRef,
+      jobs,
+      durationMs: res.durationMs,
+      dockerDir,
+    };
+  }
+
   async up(): Promise<EngineUpResult> {
     const report = await this.doctor();
     if (!report.ok) {
@@ -144,6 +303,7 @@ export class RosettaDockerProvider implements EngineProvider {
     const dockerBin = await this.resolveDockerBin();
     fs.mkdirSync(this.stagingDir, { recursive: true, mode: 0o700 });
 
+    const notes: string[] = [];
     const inspect = await this.runner(
       dockerBin,
       ['inspect', '--format', '{{.State.Running}}', this.cfg.containerName],
@@ -167,18 +327,42 @@ export class RosettaDockerProvider implements EngineProvider {
         timeoutMs: 10_000,
       });
       if (imgInspect.exitCode !== 0) {
-        const pullRes = await this.runner(
-          dockerBin,
-          ['pull', '--platform', 'linux/amd64', this.cfg.image],
-          { timeoutMs: 300_000 },
-        );
-        if (pullRes.exitCode !== 0) {
+        if (this.cfg.image === DEFAULT_LOCAL_ANTT_IMAGE) {
+          const rattleRef = validateGitRef(this.cfg.rattleRef ?? DEFAULT_RATTLE_REF);
+          if (this.streamBuildOutput) {
+            process.stderr.write(
+              `[build] Building ${this.cfg.image} locally from official ${OFFICIAL_RATTLE_REPO}@${rattleRef.slice(0, 12)} (zero third-party binaries; cached for future runs)...\n`,
+            );
+          }
+          await this.buildLocalImage({
+            target: 'antt',
+            image: this.cfg.image,
+            rattleRef,
+            jobs: this.cfg.buildJobs,
+            streamOutput: this.streamBuildOutput,
+          });
+          notes.push(
+            `Built ${this.cfg.image} locally from official ${OFFICIAL_RATTLE_REPO}@${rattleRef.slice(0, 12)} (zero third-party binaries).`,
+          );
+        } else if (
+          this.cfg.image === DEFAULT_LOCAL_RATTLE_IMAGE ||
+          this.cfg.buildTarget === 'rattle-full'
+        ) {
           throw new RattleMacError(
-            `Failed to pull image "${this.cfg.image}": ${pullRes.stderr.trim() || pullRes.stdout.trim()}`,
+            `Local image "${this.cfg.image}" is not built yet. RattleMac never pulls third-party proof-checker binaries and will not silently start a 4–6h full Rattle bootstrap.`,
             {
               exitCode: EXIT_ENV_ERROR,
-              code: 'DOCKER_PULL_FAILED',
-              hint: 'Check network access, confirm the GHCR package visibility is Public (or run `docker login ghcr.io`), or build locally from docker/Dockerfile.',
+              code: 'LOCAL_IMAGE_NOT_BUILT',
+              hint: 'Run `rattle-mac build-image --target rattle-full` (32+ GiB RAM, 4–6h), switch to `--engine ssh` with scripts/setup-remote-linux.sh, or start with standalone AnTT (`--scaffold antt`).',
+            },
+          );
+        } else {
+          throw new RattleMacError(
+            `Local image "${this.cfg.image}" was not found locally. RattleMac never auto-pulls third-party proof-checker images.`,
+            {
+              exitCode: EXIT_ENV_ERROR,
+              code: 'LOCAL_IMAGE_MISSING',
+              hint: 'Run `rattle-mac build-image` to build from official anthropics/rattle source, or build/load your own audited image locally before running `rattle-mac up`.',
             },
           );
         }
@@ -237,7 +421,6 @@ export class RosettaDockerProvider implements EngineProvider {
       );
     }
 
-    const notes: string[] = [];
     const avxCheck = await this.runner(
       dockerBin,
       ['exec', this.cfg.containerName, 'grep', '-qw', 'avx2', '/proc/cpuinfo'],

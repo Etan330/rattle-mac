@@ -1,6 +1,6 @@
 {
   "name": "rattle-mac",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "macOS-only developer bridge and local MCP server for Anthropic Rattle + AnTT proofs on x86-64 Linux (AVX2).",
   "license": "Apache-2.0",
   "type": "module",
@@ -20,8 +20,7 @@
     "docker/",
     "LICENSE",
     "NOTICE",
-    "README.md",
-    "README.zh-CN.md"
+    "README.md"
   ],
   "keywords": [
     "rattle",

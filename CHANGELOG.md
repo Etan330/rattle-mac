@@ -2,6 +2,29 @@
 
 All notable changes to **RattleMac** are documented in this file.
 
+## [0.3.0] — 2026-12-21
+
+### Changed (Zero Third-Party Binaries — Source-Built TCB)
+- **Removed GHCR image publishing** (deleted `.github/workflows/docker.yml`) and **removed all `docker pull` / third-party prebuilt image defaults** (`ghcr.io/...`, `rattle-tools/...`) from code and active documentation, responding directly to trust-boundary feedback from `lahavi/awesome-rattle`.
+- **User-side source builds from pinned official `anthropics/rattle` commit** (`3237c1496bb7566637d2bacf51c67d8c984d4e56`):
+  - Updated `docker/Dockerfile` to use commit-SHA-compatible sparse checkout (skipping `antt/mathlib`) and moved Bazelisk out of `base` into `rattle-full` for a minimal `antt` TCB.
+  - Added `rattle-mac build-image` (`--target antt|rattle-full`, `--ref <git-ref>`, `--jobs <n>`, `--no-cache`, `--force`) and `validateGitRef()`.
+  - `RosettaDockerProvider.up()` builds `rattle-mac-antt:local` locally from official source on first use (never calls `docker pull`), refuses missing `rattle-mac-rattle:local` without silently starting a 4–6h bootstrap (`LOCAL_IMAGE_NOT_BUILT`), and refuses missing custom images (`LOCAL_IMAGE_MISSING`).
+  - Gated `rattle-full` local bootstrap behind 32 GiB RAM unless explicitly overridden with `--force` / `allowLowRam: true`.
+- Removed `README.zh-CN.md` from `package.json` `"files"` (kept in git; note npm still auto-packs root `README*` files).
+- Bumped CLI, MCP server, and package version to `0.3.0`.
+
+### Verified
+- Unit + integration tests: **43/43 passed** across 13 suites (including new `tests/unit/rosetta-docker.test.ts` and `validateGitRef` tests).
+- Real local source build on a 16 GiB Apple Silicon MacBook (`arm64`, macOS 26.6.2, OrbStack Rosetta 2, default 8 GiB VM RAM):
+  - `rattle-mac build-image --target antt`: built `rattle-mac-antt:local` (`1.83GB`) from `https://github.com/anthropics/rattle.git@3237c1496bb7566637d2bacf51c67d8c984d4e56` in `1155.5s` (`19m16s`, Cargo release `15m 23s`).
+  - Valid AnTT `prove`: exit `0` (`0.81s`, 2 verified, 0 holes).
+  - Container privacy isolation: `src/Lib.antt` present; `.env` and `test.pem` absent.
+  - Broken AnTT proof (`double-bad` `TypeMismatch`): exit `1`, remapped cleanly to Mac local `src/Lib.antt:13:16` (`0.85s`).
+  - Open AnTT hole (`?todo`): exit `3` (`0.64s`).
+  - Idempotent `rattle-mac down` twice: exit `0`.
+- Honest boundary: full proved Rattle Bazel bootstrap (`rattle-full` or remote x86-64 Linux) has not yet been executed end-to-end.
+
 ## [0.2.1] — 2026-12-21
 
 ### Added

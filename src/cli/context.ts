@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   DEFAULT_AUTO_SLEEP_MINUTES,
+  DEFAULT_LOCAL_ANTT_IMAGE,
+  DEFAULT_LOCAL_RATTLE_IMAGE,
+  DEFAULT_RATTLE_REF,
   loadConfig,
   type EngineChoice,
   type RattleMacConfig,
@@ -14,7 +17,12 @@ import { CloudProvider } from '../providers/cloud.js';
 import { RosettaDockerProvider } from '../providers/rosetta-docker.js';
 import { ByoSshProvider } from '../providers/ssh.js';
 import type { EngineProvider, ResolvedEngineKind } from '../providers/types.js';
-import { validateDockerRef, validateRemoteDir, validateSshTarget } from '../exec/shell-escape.js';
+import {
+  validateDockerRef,
+  validateGitRef,
+  validateRemoteDir,
+  validateSshTarget,
+} from '../exec/shell-escape.js';
 
 export interface ResolveProviderOptions {
   rootDir: string;
@@ -23,6 +31,9 @@ export interface ResolveProviderOptions {
   hostOverride?: string;
   remoteDirOverride?: string;
   imageOverride?: string;
+  rattleRefOverride?: string;
+  buildJobsOverride?: number;
+  streamBuildOutput?: boolean;
   autoSleepMinutesOverride?: number;
 }
 
@@ -87,18 +98,26 @@ export async function createProvider(opts: ResolveProviderOptions): Promise<Engi
   }
 
   if (kind === 'rosetta-docker') {
+    const detected = detectProjectKind(opts.rootDir);
+    const projectKind = cfg?.projectKind ?? detected.kind;
+    const isRattleBazel = projectKind === 'rattle-bazel';
     const baseDocker = cfg?.rosettaDocker ?? {
-      image: 'ghcr.io/etan330/rattle-mac-antt:latest',
+      image: isRattleBazel ? DEFAULT_LOCAL_RATTLE_IMAGE : DEFAULT_LOCAL_ANTT_IMAGE,
       containerName: `rattle-mac-${projectName}`,
       workdir: `/workspace/${projectName}`,
+      buildTarget: isRattleBazel ? ('rattle-full' as const) : ('antt' as const),
+      rattleRef: DEFAULT_RATTLE_REF,
     };
     return new RosettaDockerProvider({
       rootDir: opts.rootDir,
       dockerConfig: {
         ...baseDocker,
         ...(opts.imageOverride ? { image: validateDockerRef(opts.imageOverride) } : {}),
+        ...(opts.rattleRefOverride ? { rattleRef: validateGitRef(opts.rattleRefOverride) } : {}),
+        ...(opts.buildJobsOverride !== undefined ? { buildJobs: opts.buildJobsOverride } : {}),
       },
       autoSleepMinutes,
+      streamBuildOutput: opts.streamBuildOutput,
     });
   }
 

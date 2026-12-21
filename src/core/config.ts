@@ -4,6 +4,7 @@ import { EXIT_ENV_ERROR, RattleMacError } from './exit-codes.js';
 import type { ProjectKind } from './project.js';
 import {
   validateDockerRef,
+  validateGitRef,
   validateRemoteDir,
   validateSshPort,
   validateSshTarget,
@@ -12,6 +13,12 @@ import {
 export const CONFIG_FILENAME = '.rattlemac.json';
 export const DEFAULT_AUTO_SLEEP_MINUTES = 15;
 export const MAX_UNCONFIRMED_AUTO_SLEEP_MINUTES = 60;
+export const OFFICIAL_RATTLE_REPO = 'https://github.com/anthropics/rattle.git';
+export const DEFAULT_RATTLE_REF = '3237c1496bb7566637d2bacf51c67d8c984d4e56';
+export const DEFAULT_LOCAL_ANTT_IMAGE = 'rattle-mac-antt:local';
+export const DEFAULT_LOCAL_RATTLE_IMAGE = 'rattle-mac-rattle:local';
+
+export type DockerBuildTarget = 'antt' | 'rattle-full';
 
 export type EngineChoice = 'auto' | 'ssh' | 'rosetta-docker' | 'cloud';
 
@@ -27,6 +34,9 @@ export interface RosettaDockerConfig {
   image: string;
   containerName: string;
   workdir: string;
+  buildTarget?: DockerBuildTarget;
+  rattleRef?: string;
+  buildJobs?: number;
   allowLowRam?: boolean;
 }
 
@@ -249,12 +259,41 @@ export function validateConfig(raw: unknown): RattleMacConfig {
         { exitCode: EXIT_ENV_ERROR, code: 'INVALID_CONFIG' },
       );
     }
-    validated.rosettaDocker = {
+    const rdConfig: RosettaDockerConfig = {
       image: validateDockerRef(rd['image']),
       containerName: validateDockerRef(rd['containerName']),
       workdir: validateRemoteDir(rd['workdir']),
       ...(rd['allowLowRam'] === true ? { allowLowRam: true } : {}),
     };
+    if (rd['buildTarget'] !== undefined) {
+      if (rd['buildTarget'] !== 'antt' && rd['buildTarget'] !== 'rattle-full') {
+        throw new RattleMacError(
+          `Invalid rosettaDocker.buildTarget "${String(rd['buildTarget'])}". Expected "antt" or "rattle-full".`,
+          { exitCode: EXIT_ENV_ERROR, code: 'INVALID_CONFIG' },
+        );
+      }
+      rdConfig.buildTarget = rd['buildTarget'];
+    }
+    if (rd['rattleRef'] !== undefined) {
+      if (typeof rd['rattleRef'] !== 'string') {
+        throw new RattleMacError('`rosettaDocker.rattleRef` must be a string.', {
+          exitCode: EXIT_ENV_ERROR,
+          code: 'INVALID_CONFIG',
+        });
+      }
+      rdConfig.rattleRef = validateGitRef(rd['rattleRef']);
+    }
+    if (rd['buildJobs'] !== undefined) {
+      const jobs = rd['buildJobs'];
+      if (typeof jobs !== 'number' || !Number.isInteger(jobs) || jobs < 1 || jobs > 32) {
+        throw new RattleMacError(
+          `Invalid rosettaDocker.buildJobs (${String(jobs)}). Must be an integer between 1 and 32.`,
+          { exitCode: EXIT_ENV_ERROR, code: 'INVALID_CONFIG' },
+        );
+      }
+      rdConfig.buildJobs = jobs;
+    }
+    validated.rosettaDocker = rdConfig;
   }
 
   if (cfg['cloud'] && typeof cfg['cloud'] === 'object') {
@@ -321,9 +360,8 @@ export function createDefaultConfig(opts: {
     .replace(/^-+|-+$/g, '') || 'project';
   const projectKind = opts.projectKind ?? 'rattle-bazel';
   const defaultImage =
-    projectKind === 'antt'
-      ? 'ghcr.io/etan330/rattle-mac-antt:latest'
-      : 'ghcr.io/rattle-tools/rattle:slim';
+    projectKind === 'antt' ? DEFAULT_LOCAL_ANTT_IMAGE : DEFAULT_LOCAL_RATTLE_IMAGE;
+  const buildTarget: DockerBuildTarget = projectKind === 'antt' ? 'antt' : 'rattle-full';
   return {
     schemaVersion: 1,
     engine: opts.engine ?? 'auto',
@@ -333,6 +371,8 @@ export function createDefaultConfig(opts: {
       image: defaultImage,
       containerName: `rattle-mac-${safeName}`,
       workdir: `/workspace/${safeName}`,
+      buildTarget,
+      rattleRef: DEFAULT_RATTLE_REF,
     },
     cloud: {
       provider: 'hetzner',

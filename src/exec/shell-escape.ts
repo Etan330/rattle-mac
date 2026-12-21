@@ -2,6 +2,7 @@ import { EXIT_ENV_ERROR, RattleMacError } from '../core/exit-codes.js';
 
 const SSH_TARGET_RE = /^(?:[A-Za-z0-9._-]+@)?(?:\[[0-9A-Fa-f:]+\]|[A-Za-z0-9._-]+)$/;
 const DOCKER_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/;
+const GIT_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const REMOTE_PATH_SAFE_UNSAFE_RE = /[\0\r\n]/;
 
 /**
@@ -89,6 +90,32 @@ export function validateDockerRef(ref: string): string {
       {
         exitCode: EXIT_ENV_ERROR,
         code: 'INVALID_DOCKER_REF',
+      },
+    );
+  }
+  return trimmed;
+}
+
+/**
+ * Validates a Git ref (commit SHA, branch, or tag).
+ * Rejects leading `-`, empty strings, `..`, `//`, `@{`, trailing `.lock`, and unsafe characters.
+ */
+export function validateGitRef(ref: string): string {
+  const trimmed = ref.trim();
+  if (
+    trimmed.length === 0 ||
+    trimmed.startsWith('-') ||
+    !GIT_REF_RE.test(trimmed) ||
+    trimmed.includes('..') ||
+    trimmed.includes('//') ||
+    trimmed.includes('@{') ||
+    trimmed.endsWith('.lock')
+  ) {
+    throw new RattleMacError(
+      `Invalid Git ref "${ref}". Expected a commit SHA, branch, or tag without traversal or shell characters.`,
+      {
+        exitCode: EXIT_ENV_ERROR,
+        code: 'INVALID_GIT_REF',
       },
     );
   }

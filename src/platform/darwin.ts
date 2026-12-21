@@ -150,7 +150,7 @@ export function recommendEngine(input: {
         : '';
     return {
       engine: 'rosetta-docker',
-      reason: `${input.memoryGiB.toFixed(0)} GiB RAM with ${input.hasOrb ? 'OrbStack' : 'Docker'} detected${input.arch === 'arm64' ? ' and Rosetta 2 ready' : ''}; local linux/amd64 AVX2 container mode is recommended ($0/hr for prebuilt AnTT/Rattle images).${bootstrapNote}`,
+      reason: `${input.memoryGiB.toFixed(0)} GiB RAM with ${input.hasOrb ? 'OrbStack' : 'Docker'} detected${input.arch === 'arm64' ? ' and Rosetta 2 ready' : ''}; local linux/amd64 AVX2 container mode is recommended ($0/hr; builds AnTT locally from official anthropics/rattle source — zero third-party binaries).${bootstrapNote}`,
       warnings,
     };
   }

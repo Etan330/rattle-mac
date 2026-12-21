@@ -3,9 +3,9 @@
 # Designed for Apple Silicon Macs via Rosetta 2 (OrbStack / Docker Desktop) or Linux CI.
 #
 # Targets:
-#   - base:        Ubuntu 24.04 with gcc, git, rsync, curl, coreutils, Bazelisk
-#   - antt:        Builds the AnTT proof checker from anthropics/rattle (~15m, ~9 GiB RAM)
-#   - rattle-full: Full Rattle compiler bootstrap (4-6h on 12 cores, 32 GiB RAM per upstream README)
+#   - base:        Ubuntu 24.04 with gcc, git, rsync, curl, coreutils
+#   - antt:        Builds the AnTT proof checker from official anthropics/rattle source (~15m, ~9 GiB RAM)
+#   - rattle-full: Installs Bazelisk and runs full Rattle compiler bootstrap (4-6h on 12 cores, 32 GiB RAM per upstream README)
 
 FROM --platform=linux/amd64 ubuntu:24.04 AS base
 
@@ -26,11 +26,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     rsync \
     xz-utils \
   && rm -rf /var/lib/apt/lists/*
-
-ARG BAZELISK_VERSION=v1.25.0
-RUN curl -fsSL "https://github.com/bazelbuild/bazelisk/releases/download/${BAZELISK_VERSION}/bazelisk-linux-amd64" \
-      -o /usr/local/bin/bazel \
-  && chmod +x /usr/local/bin/bazel
 
 WORKDIR /workspace
 
@@ -54,13 +49,17 @@ CMD ["bash"]
 FROM base AS antt
 
 ARG RATTLE_REPO=https://github.com/anthropics/rattle.git
-ARG RATTLE_REF=main
+ARG RATTLE_REF=3237c1496bb7566637d2bacf51c67d8c984d4e56
 ARG CARGO_BUILD_JOBS=2
 
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none \
-  && git clone --depth 1 --filter=blob:none --sparse --branch "${RATTLE_REF}" "${RATTLE_REPO}" /opt/rattle \
+  && git init /opt/rattle \
   && cd /opt/rattle \
-  && git sparse-checkout set --no-cone /antt '!/antt/mathlib' \
+  && git remote add origin "${RATTLE_REPO}" \
+  && git sparse-checkout init --no-cone \
+  && git sparse-checkout set /antt '!/antt/mathlib' \
+  && git fetch --depth 1 --filter=blob:none origin "${RATTLE_REF}" \
+  && git checkout --detach FETCH_HEAD \
   && cd /opt/rattle/antt \
   && CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS}" cargo build --release -p antt -p antt-core \
   && ln -s /opt/rattle/antt/target/release/antt /usr/local/bin/antt \
@@ -69,6 +68,11 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --pr
   && rm -rf /opt/rattle/antt/target/release/deps /opt/rattle/antt/target/release/build /opt/rattle/antt/target/release/incremental /root/.cargo/registry
 
 FROM antt AS rattle-full
+
+ARG BAZELISK_VERSION=v1.25.0
+RUN curl -fsSL "https://github.com/bazelbuild/bazelisk/releases/download/${BAZELISK_VERSION}/bazelisk-linux-amd64" \
+      -o /usr/local/bin/bazel \
+  && chmod +x /usr/local/bin/bazel
 
 # Upstream note (anthropics/rattle/rattle/README.md):
 # Bootstrapping the full self-hosted Rattle compiler takes 4-6 hours on 12 cores with 32 GiB RAM.

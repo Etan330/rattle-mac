@@ -4,6 +4,7 @@ import {
   buildRemoteCommand,
   shellQuote,
   validateDockerRef,
+  validateGitRef,
   validateRemoteDir,
   validateSshPort,
   validateSshTarget,
@@ -46,7 +47,8 @@ describe('exec/shell-escape', () => {
   });
 
   it('validates Docker refs and remote dirs', () => {
-    assert.equal(validateDockerRef('ghcr.io/etan330/rattle-mac-antt:latest'), 'ghcr.io/etan330/rattle-mac-antt:latest');
+    assert.equal(validateDockerRef('rattle-mac-antt:local'), 'rattle-mac-antt:local');
+    assert.equal(validateDockerRef('localhost:5000/my-antt:local'), 'localhost:5000/my-antt:local');
     assert.throws(() => validateDockerRef('--privileged'));
     assert.throws(() => validateDockerRef('img;sh'));
 
@@ -54,5 +56,21 @@ describe('exec/shell-escape', () => {
     assert.throws(() => validateRemoteDir('relative/path'));
     assert.throws(() => validateRemoteDir('/workspace/../etc'));
     assert.throws(() => validateRemoteDir('/'));
+  });
+
+  it('validates Git refs and rejects traversal or shell characters', () => {
+    assert.equal(
+      validateGitRef('3237c1496bb7566637d2bacf51c67d8c984d4e56'),
+      '3237c1496bb7566637d2bacf51c67d8c984d4e56',
+    );
+    assert.equal(validateGitRef('main'), 'main');
+    assert.equal(validateGitRef('release/v1.0.0'), 'release/v1.0.0');
+    assert.throws(() => validateGitRef('--upload-pack=evil'));
+    assert.throws(() => validateGitRef('main..HEAD'));
+    assert.throws(() => validateGitRef('refs//heads/main'));
+    assert.throws(() => validateGitRef('main.lock'));
+    assert.throws(() => validateGitRef('main;id'));
+    assert.throws(() => validateGitRef('bad ref'));
+    assert.throws(() => validateGitRef(''));
   });
 });
