@@ -67,10 +67,19 @@ flowchart LR
 ### 1. Run `doctor` (check your Mac)
 
 ```bash
-npx rattle-mac doctor
-# or after local build:
-# npm install && npm run build && node bin/rattle-mac.js doctor
+# Run immediately from GitHub (no npm login/wait required):
+npx -y github:Etan330/rattle-mac doctor
+
+# Or install globally so `rattle-mac` works everywhere:
+npm install -g github:Etan330/rattle-mac
 ```
+
+*(Note: `npx rattle-mac` will also work once published to the npm registry.)*
+
+> [!IMPORTANT]
+> **AnTT vs. Full Rattle Compiler**
+> - **AnTT proofs (`.antt`)**: Run via the prebuilt `linux/amd64` container (`ghcr.io/etan330/rattle-mac-antt:latest`) on 32 GiB+ Macs with Rosetta 2, or on any x86-64 Linux host.
+> - **Full Rattle Bazel compiler (`.rt` → verified x86-64 ELF)**: Requires a bootstrapped x86-64 Linux (AVX2) host (run `scripts/setup-remote-linux.sh --with-rattle-bootstrap` once, or point `--engine ssh` at an already-bootstrapped machine). Upstream notes full self-host bootstrap takes 4–6 hours on 12 cores / 32 GiB RAM.
 
 Real output from an **Apple Silicon 16 GiB MacBook** (macOS 26.6.2, `arm64`):
 
@@ -145,7 +154,7 @@ Run `rattle-mac mcp` over stdio JSON-RPC 2.0. Example Claude Code / Cursor / MCP
   "mcpServers": {
     "rattle-mac": {
       "command": "npx",
-      "args": ["-y", "rattle-mac", "mcp"]
+      "args": ["-y", "github:Etan330/rattle-mac", "mcp"]
     }
   }
 }

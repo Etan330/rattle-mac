@@ -9,7 +9,7 @@ import { planSync } from '../sync/planner.js';
 import { createProvider, resolveProject } from '../cli/context.js';
 
 export const MCP_PROTOCOL_VERSION = '2024-11-05';
-export const MCP_SERVER_VERSION = '0.1.0';
+export const MCP_SERVER_VERSION = '0.1.1';
 
 interface JsonRpcRequest {
   jsonrpc: '2.0';

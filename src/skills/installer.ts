@@ -40,7 +40,7 @@ export interface InstallSkillsReport {
 
 async function defaultSkillFetcher(url: string): Promise<{ ok: boolean; status: number; text: string }> {
   const res = await fetch(url, {
-    headers: { 'User-Agent': 'rattle-mac/0.1.0' },
+    headers: { 'User-Agent': 'rattle-mac/0.1.1' },
   });
   const text = await res.text();
   return { ok: res.ok, status: res.status, text };

@@ -24,7 +24,7 @@ import { planSync } from '../sync/planner.js';
 import { createProvider, ensureGitignoreHasStateDir, resolveProject } from './context.js';
 import { scaffoldProject } from './scaffold.js';
 
-export const CLI_VERSION = '0.1.0';
+export const CLI_VERSION = '0.1.1';
 
 interface ParsedFlags {
   positionals: string[];

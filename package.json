@@ -1,6 +1,6 @@
 {
   "name": "rattle-mac",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "macOS-only developer bridge and local MCP server for Anthropic Rattle + AnTT proofs on x86-64 Linux (AVX2).",
   "license": "Apache-2.0",
   "type": "module",
@@ -42,6 +42,7 @@
     "url": "https://github.com/Etan330/rattle-mac/issues"
   },
   "scripts": {
+    "prepare": "npm run build",
     "build": "tsc -p tsconfig.json",
     "build:test": "tsc -p tsconfig.test.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",

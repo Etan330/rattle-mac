@@ -44,10 +44,19 @@ Anthropic 开源的 **[Rattle](https://github.com/anthropics/rattle)** 编译器
 ### 1. 本机环境体检
 
 ```bash
-npx rattle-mac doctor
-# 或本地构建后：
-# npm install && npm run build && node bin/rattle-mac.js doctor
+# 直接从 GitHub 运行（无需等待 npm 上架）：
+npx -y github:Etan330/rattle-mac doctor
+
+# 或全局安装后直接使用 `rattle-mac`：
+npm install -g github:Etan330/rattle-mac
 ```
+
+*（注：待发布到 npm 官方源后，也将支持短命令 `npx rattle-mac`。）*
+
+> [!IMPORTANT]
+> **AnTT 与完整 Rattle 编译器的区分说明**
+> - **AnTT 证明（`.antt`）**：可在 32 GiB+ Mac（Rosetta 2）拉取预构建容器 `ghcr.io/etan330/rattle-mac-antt:latest`，或在任意 x86-64 Linux 主机上运行。
+> - **完整 Rattle Bazel 编译器（`.rt` → 已验证 x86-64 ELF）**：需要一台完成自举的 x86-64 Linux (AVX2) 主机（可运行 `scripts/setup-remote-linux.sh --with-rattle-bootstrap` 一次，或通过 `--engine ssh` 连接已自举机器；按上游说明完整自举需 12 核 / 32 GiB RAM 跑 4～6 小时）。
 
 ### 2. 初始化项目与官方 Skills
 
@@ -95,7 +104,7 @@ rattle-mac down                     # 幂等断开 SSH / 停止容器 / 销毁�
   "mcpServers": {
     "rattle-mac": {
       "command": "npx",
-      "args": ["-y", "rattle-mac", "mcp"]
+      "args": ["-y", "github:Etan330/rattle-mac", "mcp"]
     }
   }
 }
