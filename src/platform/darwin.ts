@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { EXIT_ENV_ERROR, RattleMacError } from '../core/exit-codes.js';
 import { runProcess, type RunProcessResult } from '../exec/runner.js';
 
@@ -37,6 +38,30 @@ export interface ProbeDeps {
 
 const ROSETTA_RUNTIME_PATH = '/Library/Apple/usr/libexec/oah/libRosettaRuntime';
 
+function expandHome(filePath: string): string {
+  if (filePath.startsWith('~/')) {
+    return path.join(os.homedir(), filePath.slice(2));
+  }
+  return filePath;
+}
+
+const TOOL_FALLBACK_PATHS: Readonly<Record<string, readonly string[]>> = {
+  docker: [
+    '~/.orbstack/bin/docker',
+    '~/.local/bin/docker',
+    '/opt/homebrew/bin/docker',
+    '/usr/local/bin/docker',
+    '/Applications/OrbStack.app/Contents/MacOS/xbin/docker',
+    '/Applications/Docker.app/Contents/Resources/bin/docker',
+  ],
+  orb: [
+    '~/.orbstack/bin/orb',
+    '/opt/homebrew/bin/orb',
+    '/usr/local/bin/orb',
+    '/Applications/OrbStack.app/Contents/MacOS/bin/orb',
+  ],
+};
+
 export function assertDarwin(platform: NodeJS.Platform = process.platform): void {
   if (platform !== 'darwin') {
     throw new RattleMacError(
@@ -60,13 +85,23 @@ async function defaultExec(bin: string, args: string[], timeoutMs = 4000): Promi
 async function locateBinary(
   name: string,
   exec: (bin: string, args: string[], timeoutMs?: number) => Promise<RunProcessResult>,
+  fileExists: (filePath: string) => boolean,
 ): Promise<string | null> {
   const res = await exec('/usr/bin/which', [name], 3000);
-  if (res.exitCode !== 0) {
-    return null;
+  if (res.exitCode === 0) {
+    const found = res.stdout.trim().split('\n')[0]?.trim();
+    if (found && found.length > 0) {
+      return found;
+    }
   }
-  const found = res.stdout.trim().split('\n')[0]?.trim();
-  return found && found.length > 0 ? found : null;
+  const fallbacks = TOOL_FALLBACK_PATHS[name] ?? [];
+  for (const candidate of fallbacks) {
+    const expanded = expandHome(candidate);
+    if (fileExists(expanded)) {
+      return expanded;
+    }
+  }
+  return null;
 }
 
 export function recommendEngine(input: {
@@ -79,15 +114,13 @@ export function recommendEngine(input: {
 }): { engine: RecommendedEngine; reason: string; warnings: string[] } {
   const warnings: string[] = [];
 
-  if (input.memoryGiB < 32) {
-    if (input.memoryGiB < 16) {
-      warnings.push(
-        `Only ${input.memoryGiB.toFixed(1)} GiB RAM detected. Local Linux VM builds are very likely to OOM; use a remote x86-64 Linux host.`,
-      );
-    }
+  if (input.memoryGiB < 16) {
+    warnings.push(
+      `Only ${input.memoryGiB.toFixed(1)} GiB RAM detected. Local Linux VM builds are very likely to OOM; use a remote x86-64 Linux host.`,
+    );
     return {
       engine: 'ssh',
-      reason: `${input.memoryGiB.toFixed(0)} GiB RAM detected; full Rattle Bazel builds need 16+ GiB inside Linux (32 GiB to bootstrap from source), so remote x86-64 Linux (SSH/cloud) is recommended.`,
+      reason: `${input.memoryGiB.toFixed(0)} GiB RAM detected; local linux/amd64 containers risk OOM, so remote x86-64 Linux (SSH/cloud) is recommended.`,
       warnings,
     };
   }
@@ -98,7 +131,7 @@ export function recommendEngine(input: {
     );
     return {
       engine: 'ssh',
-      reason: '32+ GiB RAM available, but Rosetta 2 is missing; defaulting to remote x86-64 Linux until Rosetta 2 is installed.',
+      reason: `${input.memoryGiB.toFixed(0)} GiB RAM available, but Rosetta 2 is missing; defaulting to remote x86-64 Linux until Rosetta 2 is installed.`,
       warnings,
     };
   }
@@ -107,19 +140,23 @@ export function recommendEngine(input: {
     if (!input.dockerRunning) {
       warnings.push(
         input.hasOrb
-          ? 'OrbStack is installed but Docker engine is not currently responding. Launch OrbStack before running `rattle-mac up`.'
+          ? 'OrbStack is installed but Docker engine is not currently responding. Launch OrbStack (`open -a OrbStack`) before running `rattle-mac up`.'
           : 'Docker is installed but the daemon is not currently running. Start Docker Desktop/OrbStack before running `rattle-mac up`.',
       );
     }
+    const bootstrapNote =
+      input.memoryGiB < 32
+        ? ' Full 4–6h Rattle compiler bootstrap from source still needs a 32 GiB x86-64 Linux host.'
+        : '';
     return {
       engine: 'rosetta-docker',
-      reason: `${input.memoryGiB.toFixed(0)} GiB RAM with ${input.hasOrb ? 'OrbStack' : 'Docker'} detected${input.arch === 'arm64' ? ' and Rosetta 2 ready' : ''}; local linux/amd64 AVX2 container mode is recommended (zero cloud cost).`,
+      reason: `${input.memoryGiB.toFixed(0)} GiB RAM with ${input.hasOrb ? 'OrbStack' : 'Docker'} detected${input.arch === 'arm64' ? ' and Rosetta 2 ready' : ''}; local linux/amd64 AVX2 container mode is recommended ($0/hr for prebuilt AnTT/Rattle images).${bootstrapNote}`,
       warnings,
     };
   }
 
   warnings.push(
-    '32+ GiB RAM detected, but neither OrbStack nor Docker is installed. Install OrbStack (recommended) or Docker Desktop to run local Rosetta 2 containers with zero cloud fees.',
+    'Install OrbStack (`brew install --cask orbstack && open -a OrbStack`) to run local linux/amd64 AVX2 containers at $0/hr.',
   );
   return {
     engine: 'ssh',
@@ -152,12 +189,12 @@ export async function probeMacEnvironment(deps: ProbeDeps = {}): Promise<MacEnvi
   }
 
   const [ssh, rsync, git, docker, orb, colima] = await Promise.all([
-    locateBinary('ssh', exec),
-    locateBinary('rsync', exec),
-    locateBinary('git', exec),
-    locateBinary('docker', exec),
-    locateBinary('orb', exec),
-    locateBinary('colima', exec),
+    locateBinary('ssh', exec, fileExists),
+    locateBinary('rsync', exec, fileExists),
+    locateBinary('git', exec, fileExists),
+    locateBinary('docker', exec, fileExists),
+    locateBinary('orb', exec, fileExists),
+    locateBinary('colima', exec, fileExists),
   ]);
 
   let dockerRunning = false;

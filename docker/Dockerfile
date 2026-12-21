@@ -34,7 +34,8 @@ RUN curl -fsSL "https://github.com/bazelbuild/bazelisk/releases/download/${BAZEL
 
 WORKDIR /workspace
 
-# Quick AVX2 preflight helper invoked by RattleMac or users launching the container manually.
+# Quick architecture check helper invoked by RattleMac or users launching the container manually.
+# Note: Rosetta 2 on Apple Silicon omits `avx2` from /proc/cpuinfo while still executing x86_64 binaries.
 RUN printf '%s\n' \
   '#!/usr/bin/env bash' \
   'set -euo pipefail' \
@@ -42,8 +43,7 @@ RUN printf '%s\n' \
   'if grep -qw avx2 /proc/cpuinfo; then' \
   '  echo "avx2=ok"' \
   'else' \
-  '  echo "avx2=MISSING (enable Rosetta x86_64 emulation in OrbStack or Docker Desktop)" >&2' \
-  '  exit 2' \
+  '  echo "avx2=not-reported (expected under Apple Silicon Rosetta 2; continuing on x86_64)" >&2' \
   'fi' \
   'exec "$@"' > /usr/local/bin/rattle-mac-entrypoint.sh \
   && chmod +x /usr/local/bin/rattle-mac-entrypoint.sh

@@ -59,6 +59,7 @@ describe('core/project', () => {
       'antt',
       'check',
       '--allow-holes',
+      '--goals',
       'src',
     ]);
     assert.deepEqual(defaultProveCommand(info.kind, { target: info.defaultTarget, recheckCore: true }), [

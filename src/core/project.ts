@@ -113,7 +113,7 @@ export function defaultCheckCommand(
     return cmd;
   }
   if (kind === 'antt') {
-    return ['antt', 'check', '--allow-holes', opts.target ?? 'src'];
+    return ['antt', 'check', '--allow-holes', '--goals', opts.target ?? 'src'];
   }
   return ['antt', 'check', '--allow-holes', 'src'];
 }

@@ -133,8 +133,7 @@ from RattleGenerated.Prelude use ℕ, ◌+◌, ◌<◌, ◌≡◌
   writeIfAbsent(
     rootDir,
     'src/Lib.antt',
-    `from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
-from native.Nat use zero-add
+    `from Prim.Native.Nat use zero, ℕ, ◌+◌
 from std.Path use refl, ◌≡◌
 
 double : ℕ → ℕ

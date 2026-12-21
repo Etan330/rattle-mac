@@ -78,4 +78,67 @@ describe('remap/diagnostics', () => {
     assert.ok(res.holes >= 1);
     assert.equal(res.diagnostics[0]?.file, '/Users/dev/app/src/Lib.antt');
   });
+
+  it('parses real upstream antt valid summary (0 warnings/holes)', () => {
+    const res = parseVerificationOutput({
+      stdout: [
+        'src/Lib.antt: 2 declaration(s) admitted, 0 rejected, 0 with holes',
+        'antt-project.json: 1 library checked together: 1 module(s), 2 declaration(s) admitted, 0 not, in 1.07 s',
+      ].join('\n'),
+      stderr: '',
+      rawExitCode: 0,
+      remoteRoot: '/workspace/demo',
+      localRoot: '/Users/dev/demo',
+      command: ['antt', 'check', 'src'],
+      projectKind: 'antt',
+      durationMs: 1070,
+    });
+    assert.equal(res.exitCode, EXIT_VERIFIED);
+    assert.equal(res.status, 'verified');
+    assert.equal(res.theoremsProved, 2);
+    assert.equal(res.holes, 0);
+  });
+
+  it('parses real upstream antt TypeMismatch and resolves relative path to Mac localRoot', () => {
+    const res = parseVerificationOutput({
+      stdout: [
+        'src/Lib.antt:9:14: TypeMismatch: in `double-bad`: expected type `double 0 ≡ 1`, but this has type `double 0 ≡ double 0`',
+        'src/Lib.antt: 1 declaration(s) admitted, 1 rejected, 0 with holes',
+      ].join('\n'),
+      stderr: '',
+      rawExitCode: 1,
+      remoteRoot: '/workspace/demo',
+      localRoot: '/Users/dev/demo',
+      command: ['antt', 'check', 'src'],
+      projectKind: 'antt',
+      durationMs: 710,
+    });
+    assert.equal(res.exitCode, EXIT_FAILED);
+    assert.equal(res.status, 'failed');
+    assert.equal(res.diagnostics.length, 1);
+    assert.equal(res.diagnostics[0]?.file, '/Users/dev/demo/src/Lib.antt');
+    assert.equal(res.diagnostics[0]?.line, 9);
+    assert.equal(res.diagnostics[0]?.column, 14);
+    assert.ok(res.stdout.includes('/Users/dev/demo/src/Lib.antt:9:14:'));
+    assert.ok(res.stdout.includes('src/Lib.antt: 1 declaration(s) admitted'));
+  });
+
+  it('parses real upstream antt hole summaries and returns EXIT_HOLES (3)', () => {
+    const res = parseVerificationOutput({
+      stdout: [
+        'src/Lib.antt: 1 declaration(s) admitted, 0 rejected, 1 with holes (1 hole; admitted by their signatures: --allow-holes)',
+        'antt-project.json: library `demo`: 1 module(s) (1 with holes), 1 declaration(s) admitted, 1 with holes admitted by their signatures (--allow-holes), 0 not',
+      ].join('\n'),
+      stderr: '',
+      rawExitCode: 0,
+      remoteRoot: '/workspace/demo',
+      localRoot: '/Users/dev/demo',
+      command: ['antt', 'check', '--allow-holes', '--goals', 'src'],
+      projectKind: 'antt',
+      durationMs: 680,
+    });
+    assert.equal(res.exitCode, EXIT_HOLES);
+    assert.equal(res.status, 'holes');
+    assert.equal(res.holes, 1);
+  });
 });

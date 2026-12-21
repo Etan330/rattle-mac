@@ -78,18 +78,33 @@ npm install -g github:Etan330/rattle-mac
 
 > [!IMPORTANT]
 > **AnTT vs. Full Rattle Compiler**
-> - **AnTT proofs (`.antt`)**: Run via the prebuilt `linux/amd64` container (`ghcr.io/etan330/rattle-mac-antt:latest`) on 32 GiB+ Macs with Rosetta 2, or on any x86-64 Linux host.
+> - **AnTT proofs (`.antt`) — works locally on 16 GiB+ Macs today ($0/hr)**: Install [OrbStack](https://orbstack.dev) (`brew install --cask orbstack && open -a OrbStack`) and run `rattle-mac` with our **public prebuilt `linux/amd64` container** (`ghcr.io/etan330/rattle-mac-antt:latest`, zero login required), or point `--engine ssh` at any x86-64 Linux host.
 > - **Full Rattle Bazel compiler (`.rt` → verified x86-64 ELF)**: Requires a bootstrapped x86-64 Linux (AVX2) host (run `scripts/setup-remote-linux.sh --with-rattle-bootstrap` once, or point `--engine ssh` at an already-bootstrapped machine). Upstream notes full self-host bootstrap takes 4–6 hours on 12 cores / 32 GiB RAM.
 
-Real output from an **Apple Silicon 16 GiB MacBook** (macOS 26.6.2, `arm64`):
+Real captured run from a **16 GiB Apple Silicon MacBook** (macOS 26.6.2, `arm64`, OrbStack Rosetta 2, **real upstream `anthropics/rattle` `antt` binary**):
 
 ```text
+$ rattle-mac doctor
 RattleMac doctor — macOS 26.6.2 (arm64)
   RAM:        16 GiB | CPUs: 10
   Rosetta 2:  yes
-  Tools:      ssh=ok rsync=ok git=ok docker=not installed orb=no
+  Tools:      ssh=ok rsync=ok git=ok docker=running orb=yes
   Project:    custom
-  Recommend:  ssh — 16 GiB RAM detected; full Rattle Bazel builds need 16+ GiB inside Linux (32 GiB to bootstrap from source), so remote x86-64 Linux (SSH/cloud) is recommended.
+  Recommend:  rosetta-docker — 16 GiB RAM with OrbStack detected and Rosetta 2 ready; local linux/amd64 AVX2 container mode is recommended ($0/hr for prebuilt AnTT/Rattle images). Full 4–6h Rattle compiler bootstrap from source still needs a 32 GiB x86-64 Linux host.
+
+$ rattle-mac up
+[up]   Engine: rosetta-docker | State: running | Target: rattle-mac-rattle-mac-real-e2e-etmnba
+[cost] Rate: $0.000/hr | Auto-sleep: 15m idle
+[note] Running x86_64 via Rosetta 2 (Rosetta omits the avx2 flag in /proc/cpuinfo; verified x86_64 execution).
+[note] Container toolchain: antt 0.0.0 (build src-84206f3683e9863fa6b36ad2603925dcde76001f6a97e32112480b8f396e57ec.bid-6b8968a6665463b9841a542a8a64755e4cbf3043)
+
+$ rattle-mac prove
+[sync]   16 changed / 16 tracked → rosetta-docker (3 privacy file(s) skipped)
+[remote] Running: antt check src
+src/Lib.antt: 2 declaration(s) admitted, 0 rejected, 0 with holes
+antt-project.json: library `demo`: 1 module(s), 2 declaration(s) admitted, 0 not, with 1 module(s) of its dependencies (1 elaborated); native code enabled (nat: "native-extensions" in the project file): it answered in the checks of 2 kernel item(s) of this library or of what it reaches
+antt-project.json: 1 library checked together: 1 module(s), 2 declaration(s) admitted, 0 not, in 0.68 s
+[ok]     Verified | 2 verified | Holes (sorry): 0 | 0.76s
 ```
 
 ### 2. Initialize a Rattle or AnTT project
@@ -97,16 +112,16 @@ RattleMac doctor — macOS 26.6.2 (arm64)
 ```bash
 mkdir my-proof && cd my-proof
 
-# Option A: Rattle Bazel project + official upstream skills
-rattle-mac init --scaffold rattle --host user@your-x86-linux --install-skills
+# Option A: Standalone AnTT proof project on THIS Mac ($0/hr via OrbStack Rosetta 2)
+rattle-mac init --engine rosetta-docker --scaffold antt --install-skills
 
-# Option B: Standalone AnTT proof project + official upstream skills
-rattle-mac init --scaffold antt --host user@your-x86-linux --install-skills
+# Option B: Rattle Bazel project on your x86-64 Linux SSH host
+rattle-mac init --scaffold rattle --host user@your-x86-linux --install-skills
 ```
 
 RattleMac automatically detects both upstream workflows:
 - **Rattle Bazel** (`MODULE.bazel` / `BUILD.bazel` / `src/*.rt`): `check` runs `bazel run //:target.dev`, `prove` runs `bazel build //:target` (or `bazel test` with `--test`).
-- **Standalone AnTT** (`antt-project.json` / `src/*.antt`): `check` runs `antt check --allow-holes src`, `prove` runs `antt check src` (with `--recheck-core` for `--no-cache`).
+- **Standalone AnTT** (`antt-project.json` / `src/*.antt`): `check` runs `antt check --allow-holes --goals src`, `prove` runs `antt check src` (with `--recheck-core` for `--no-cache`).
 
 ### 3. Preview sync safety, verify, and tear down
 
@@ -128,7 +143,7 @@ rattle-mac down                     # Idempotently disconnect / stop container /
 | Engine | Best For | Cost | How Privacy Boundary Works |
 | :--- | :--- | :---: | :--- |
 | **`ssh` (BYO-SSH)** | 8–16 GiB MacBooks or teams with an existing x86-64 Linux box | Existing infra | `openrsync` syncs only the audited `--files-from` list |
-| **`rosetta-docker`** | 32 GiB+ Apple Silicon Macs with OrbStack or Docker Desktop (Rosetta 2 enabled) | **$0/hr** | Syncs audited files into `.rattlemac/staging` and mounts *only* staging — never your raw project dir |
+| **`rosetta-docker`** | **16 GiB+ Apple Silicon Macs** with OrbStack or Docker Desktop (Rosetta 2 enabled) using public `ghcr.io/etan330/rattle-mac-antt:latest` | **$0/hr** | Syncs audited files into `.rattlemac/staging` and mounts *only* staging — never your raw project dir |
 | **`cloud` (Hetzner)** | 8–16 GiB MacBooks needing on-demand x86-64 VMs | Hourly (`~$0.095/hr` ref.) | API token read strictly from env var (`HETZNER_API_TOKEN`); cloud-init installs 15m idle poweroff watchdog |
 
 ---
@@ -193,18 +208,19 @@ Exposed tools:
 | Layer | Status | Environment |
 | :--- | :--- | :--- |
 | TypeScript typecheck & build | **Verified** | Apple Silicon MacBook (`arm64`, 16 GiB, macOS 26.6.2, Node v26.0.0) |
-| Unit tests (platform, shell escaping, privacy deny-list, `!.env` resistance, symlink escape, path remapper, diagnostics, auto-sleep state machine, project detection, skills installer) | **Verified** | Apple Silicon MacBook (`arm64`) |
-| Local macOS integration tests (real `/usr/bin/rsync` openrsync delta sync, isolated fake-SSH E2E for exit codes `0/1/2/3`, stdio MCP JSON-RPC 2.0, CLI acceptance lifecycle) | **Verified** | Apple Silicon MacBook (`arm64`) |
+| Unit & integration tests (36/36: platform, shell escaping, privacy deny-list, `!.env` resistance, symlink escape, path remapper, real AnTT output parsing, auto-sleep state machine, real `/usr/bin/rsync` openrsync delta sync, isolated fake-SSH E2E, stdio MCP JSON-RPC 2.0, CLI acceptance lifecycle) | **Verified** | Apple Silicon MacBook (`arm64`) + GitHub Actions `macos-latest` |
 | Online upstream skills fetch (`anthropics/rattle`) | **Verified** | Downloads all 5 files cleanly & preserves existing files on rerun |
-| **Real x86-64 Linux (AVX2) Rattle/AnTT compile E2E** | **Not yet executed** | Pending real x86-64 Linux (AVX2) host. Run `RATTLE_MAC_E2E_HOST=user@host bash tests/e2e/remote-smoke.sh` to validate end-to-end. |
+| Prebuilt public container (`ghcr.io/etan330/rattle-mac-antt:latest`) | **Verified** | Built on GitHub Actions `ubuntu-24.04` (15m36s), anonymous pull `HTTP 200` |
+| **Real `linux/amd64` (OrbStack Rosetta 2) AnTT E2E on Mac** | **Verified** | 16 GiB Apple Silicon MacBook: exit `0` verified (`0.76s` / `0.61s` incremental `--recheck-core`), exit `1` Mac-remapped `TypeMismatch` (`src/Lib.antt:9:14`), exit `3` `?todo` hole detection, `.env`/`test.pem` absent inside container, idempotent `down` |
+| **Full Rattle Bazel compiler bootstrap (`.rt` → x86-64 ELF)** | **Not yet executed** | Pending a bootstrapped 32 GiB x86-64 Linux (AVX2) host (upstream requires 4–6h on 12 cores / 32 GiB RAM). Run `RATTLE_MAC_E2E_HOST=user@host bash tests/e2e/remote-smoke.sh` once ready. |
 
 ---
 
 ## Roadmap
 
 - [x] **v0.1** — Dual-engine CLI (`doctor`, `init`, `up`, `check`, `prove`, `status`, `down`), safe `openrsync` sync, path remapper, exit codes `0/1/2/3`, `--json`, upstream `skills/rattle` & `skills/antt` installer, Hetzner cloud adapter + 15m idle watchdog, zero-dependency stdio MCP server, `docker/Dockerfile`, GitHub Actions CI, Homebrew formula template
-- [ ] **Real x86-64 Linux (AVX2) E2E run** + recorded 10-second real terminal GIF
-- [ ] **Prebuilt GHCR images** (`rattle-mac-antt` & `rattle-mac-rattle-full`) published from CI
+- [x] **v0.2** — Public prebuilt GHCR image (`ghcr.io/etan330/rattle-mac-antt:latest`), 16 GiB+ Apple Silicon OrbStack Rosetta 2 auto-discovery & local E2E verified end-to-end (`exit 0/1/3` + container privacy isolation + real AnTT output parsing)
+- [ ] **Real bootstrapped 32 GiB x86-64 Linux (AVX2) full Rattle compiler E2E** + recorded 10-second real terminal GIF
 - [ ] **Official Homebrew tap & npm publication**
 
 ---
@@ -218,7 +234,7 @@ RattleMac focuses exclusively on making the macOS developer experience fast and 
 Rattle's verified backend proves machine-byte equivalence against a formal `x86-model/`, ELF binary layout, and Linux syscalls. Rebuilding that model and proof stack for ARM64/Mach-O is a multi-year verification research project.
 
 **Q: Can't I just run OrbStack / Docker Desktop manually?**  
-If you have 32 GiB+ RAM, you can — and RattleMac's `rosetta-docker` engine wraps it so you still get privacy-isolated staging mounts, path remapping, official skills, MCP integration, and deterministic `0/1/2/3` exit codes. If you have an 8–16 GiB MacBook, RattleMac seamlessly routes you to remote x86-64 Linux.
+You can — and RattleMac's `rosetta-docker` engine wraps it so 16 GiB+ Apple Silicon MacBooks pull our public `ghcr.io/etan330/rattle-mac-antt:latest` image automatically, handle Rosetta 2's omitted `/proc/cpuinfo` `avx2` flag cleanly, keep `.env`/`*.pem` strictly outside the container via staging mounts, remap diagnostics to clickable Mac paths, install official skills, expose MCP tools, and return deterministic `0/1/2/3` exit codes.
 
 ---
 

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import {
   EXIT_ENV_ERROR,
   EXIT_FAILED,
@@ -6,7 +7,7 @@ import {
   type ExitCode,
 } from '../core/exit-codes.js';
 import type { ProjectKind } from '../core/project.js';
-import { remapRemotePaths } from './path-remapper.js';
+import { remapRelativeSourceLocations, remapRemotePaths } from './path-remapper.js';
 
 export type VerificationStatus = 'verified' | 'failed' | 'env_error' | 'holes';
 
@@ -121,41 +122,72 @@ export function extractDiagnostics(text: string): Diagnostic[] {
 }
 
 export function countHoles(text: string): number {
-  let count = 0;
-  // Deduplicate obvious double-reporting: check explicit numeric summaries first.
-  const explicit = text.match(/holes?\s*(?:\(sorry\))?\s*[:=]\s*(\d+)/i);
-  if (explicit?.[1]) {
-    count = Math.max(count, Number(explicit[1]));
+  let explicitMax = 0;
+  let sawNumericHoles = false;
+
+  const explicitPatterns: readonly RegExp[] = [
+    /holes?\s*(?:\(sorry\))?\s*[:=]\s*(\d+)/gi,
+    /\((\d+)\s+holes?(?:\b|;)/gi,
+    /(\d+)\s+with\s+holes?\b/gi,
+  ];
+  for (const re of explicitPatterns) {
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      const val = Number(m[1]);
+      if (Number.isFinite(val)) {
+        sawNumericHoles = true;
+        if (val > explicitMax) {
+          explicitMax = val;
+        }
+      }
+    }
   }
 
+  if (explicitMax > 0) {
+    return explicitMax;
+  }
+
+  let fallbackCount = 0;
   const lines = text.split('\n');
   for (const line of lines) {
-    // Ignore benign summary lines stating zero holes, e.g. `Holes (sorry): 0` or `0 holes`.
-    if (/holes?\s*(?:\(sorry\))?\s*[:=]\s*0\b/i.test(line) || /\b0\s+holes?\b/i.test(line)) {
+    // Ignore benign summary lines stating zero holes.
+    if (
+      /holes?\s*(?:\(sorry\))?\s*[:=]\s*0\b/i.test(line) ||
+      /\b0\s+(?:with\s+)?holes?\b/i.test(line) ||
+      /\bno\s+holes?\b/i.test(line) ||
+      /\bno\s+hole\s+and\s+no\s+error\b/i.test(line)
+    ) {
       continue;
     }
-    if (/\bno\s+holes?\b/i.test(line) || /\bno\s+hole\s+and\s+no\s+error\b/i.test(line)) {
-      continue;
-    }
-    // Ignore flag echo `--allow-holes` in logs.
+    // Ignore flag echo `--allow-holes` in logs unless an open goal is also reported.
     if (/--allow-holes\b/.test(line) && !/\bopen\s+goal\b/i.test(line)) {
       continue;
     }
-    if (HOLE_PATTERNS.some((re) => {
-      re.lastIndex = 0;
-      return re.test(line);
-    })) {
-      count += 1;
+    if (
+      HOLE_PATTERNS.some((re) => {
+        re.lastIndex = 0;
+        return re.test(line);
+      })
+    ) {
+      fallbackCount += 1;
     }
   }
 
-  return count;
+  return sawNumericHoles ? Math.max(explicitMax, fallbackCount) : fallbackCount;
 }
 
 export function extractTheoremsProved(text: string): number {
   const verifiedRatio = text.match(/Verified\s+(\d+)\s*\/\s*\d+\s+theorems?/i);
   if (verifiedRatio?.[1]) {
     return Number(verifiedRatio[1]);
+  }
+  const anttTotal = text.match(/checked together:.*?(\d+)\s+declaration\(s\)\s+admitted/i);
+  if (anttTotal?.[1]) {
+    return Number(anttTotal[1]);
+  }
+  const anttAny = text.match(/(\d+)\s+declaration\(s\)\s+admitted/i);
+  if (anttAny?.[1]) {
+    return Number(anttAny[1]);
   }
   const checkedMatch = text.match(/(\d+)\s+(?:theorems?|proofs?)\s+(?:verified|checked|proved)/i);
   if (checkedMatch?.[1]) {
@@ -179,11 +211,20 @@ export function parseVerificationOutput(input: {
   durationMs: number;
   transportError?: boolean;
 }): VerificationResult {
-  const stdout = remapRemotePaths(input.stdout, input.remoteRoot, input.localRoot);
-  const stderr = remapRemotePaths(input.stderr, input.remoteRoot, input.localRoot);
+  const stdout = remapRelativeSourceLocations(
+    remapRemotePaths(input.stdout, input.remoteRoot, input.localRoot),
+    input.localRoot,
+  );
+  const stderr = remapRelativeSourceLocations(
+    remapRemotePaths(input.stderr, input.remoteRoot, input.localRoot),
+    input.localRoot,
+  );
   const combined = [stdout, stderr].filter(Boolean).join('\n');
 
-  const diagnostics = extractDiagnostics(combined);
+  const diagnostics = extractDiagnostics(combined).map((diag) => ({
+    ...diag,
+    file: path.isAbsolute(diag.file) ? diag.file : path.join(input.localRoot, diag.file),
+  }));
   const holes = countHoles(combined);
   const theoremsProved = extractTheoremsProved(combined);
 
