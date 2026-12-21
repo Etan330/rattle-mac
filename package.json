@@ -1,11 +1,11 @@
 {
   "name": "rattle-mac",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "macOS-only developer bridge and local MCP server for Anthropic Rattle + AnTT proofs on x86-64 Linux (AVX2).",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
-    "rattle-mac": "./bin/rattle-mac.js"
+    "rattle-mac": "bin/rattle-mac.js"
   },
   "engines": {
     "node": ">=20.0.0"

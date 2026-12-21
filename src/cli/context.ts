@@ -14,7 +14,7 @@ import { CloudProvider } from '../providers/cloud.js';
 import { RosettaDockerProvider } from '../providers/rosetta-docker.js';
 import { ByoSshProvider } from '../providers/ssh.js';
 import type { EngineProvider, ResolvedEngineKind } from '../providers/types.js';
-import { validateRemoteDir, validateSshTarget } from '../exec/shell-escape.js';
+import { validateDockerRef, validateRemoteDir, validateSshTarget } from '../exec/shell-escape.js';
 
 export interface ResolveProviderOptions {
   rootDir: string;
@@ -22,6 +22,7 @@ export interface ResolveProviderOptions {
   engineOverride?: EngineChoice;
   hostOverride?: string;
   remoteDirOverride?: string;
+  imageOverride?: string;
   autoSleepMinutesOverride?: number;
 }
 
@@ -86,12 +87,16 @@ export async function createProvider(opts: ResolveProviderOptions): Promise<Engi
   }
 
   if (kind === 'rosetta-docker') {
+    const baseDocker = cfg?.rosettaDocker ?? {
+      image: 'ghcr.io/etan330/rattle-mac-antt:latest',
+      containerName: `rattle-mac-${projectName}`,
+      workdir: `/workspace/${projectName}`,
+    };
     return new RosettaDockerProvider({
       rootDir: opts.rootDir,
-      dockerConfig: cfg?.rosettaDocker ?? {
-        image: 'ghcr.io/etan330/rattle-mac-antt:latest',
-        containerName: `rattle-mac-${projectName}`,
-        workdir: `/workspace/${projectName}`,
+      dockerConfig: {
+        ...baseDocker,
+        ...(opts.imageOverride ? { image: validateDockerRef(opts.imageOverride) } : {}),
       },
       autoSleepMinutes,
     });

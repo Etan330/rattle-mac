@@ -141,4 +141,33 @@ describe('remap/diagnostics', () => {
     assert.equal(res.status, 'holes');
     assert.equal(res.holes, 1);
   });
+
+  it('parses real rattle-check --unproved error and remaps path to Mac localRoot', () => {
+    const res = parseVerificationOutput({
+      stdout:
+        'rattle-check: mode: UNPROVED. The compiler checks syntax and types but no proof, so no theorem covers the result.\n',
+      stderr: [
+        'error: expected `u32`, found `&str`',
+        ' --> /workspace/demo/./src/main.rt:1:26',
+        '  |',
+        '1 | fn main() { let x: u32 = "bad"; }',
+        '  |                          ^^^^^',
+        'found 1 error',
+        'rattle-check: REJECTED (exit 1): see the messages above.',
+      ].join('\n'),
+      rawExitCode: 1,
+      remoteRoot: '/workspace/demo',
+      localRoot: '/Users/dev/demo',
+      command: ['rattle-check', '--unproved', '.'],
+      projectKind: 'rattle-bazel',
+      durationMs: 210,
+    });
+    assert.equal(res.exitCode, EXIT_FAILED);
+    assert.equal(res.status, 'failed');
+    assert.equal(res.holes, 0);
+    assert.equal(res.diagnostics.length, 1);
+    assert.equal(res.diagnostics[0]?.file, '/Users/dev/demo/src/main.rt');
+    assert.equal(res.diagnostics[0]?.line, 1);
+    assert.equal(res.diagnostics[0]?.column, 26);
+  });
 });

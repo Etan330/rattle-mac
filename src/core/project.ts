@@ -88,6 +88,7 @@ export interface DefaultCommandOptions {
   only?: string;
   runTests?: boolean;
   recheckCore?: boolean;
+  unproved?: boolean;
   override?: readonly string[];
 }
 
@@ -99,6 +100,9 @@ export function defaultCheckCommand(
     return [...opts.override];
   }
   if (kind === 'rattle-bazel') {
+    if (opts.unproved) {
+      return ['rattle-check', '--unproved', '.'];
+    }
     const target = opts.target ?? '//:main';
     const devTarget =
       target === '//...:all'

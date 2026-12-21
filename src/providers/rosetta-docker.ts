@@ -190,6 +190,8 @@ export class RosettaDockerProvider implements EngineProvider {
         '-d',
         '--platform',
         'linux/amd64',
+        '--user',
+        '0',
         '--entrypoint',
         '/bin/sleep',
         '--name',
@@ -248,7 +250,13 @@ export class RosettaDockerProvider implements EngineProvider {
     }
     const toolProbe = await this.runner(
       dockerBin,
-      ['exec', this.cfg.containerName, 'sh', '-c', 'antt --version 2>/dev/null || rattle --version 2>/dev/null || true'],
+      [
+        'exec',
+        this.cfg.containerName,
+        'sh',
+        '-c',
+        'antt --version 2>/dev/null || rattle-build --version 2>/dev/null || rattle --version 2>/dev/null || true',
+      ],
       { timeoutMs: 10_000 },
     );
     const toolVersion = toolProbe.stdout.trim().split('\n')[0]?.trim();

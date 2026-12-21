@@ -12,7 +12,7 @@
 [![Dependencies: 0](https://img.shields.io/badge/runtime%20deps-0-brightgreen.svg)](package.json)
 [![Node: >=20](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)](package.json)
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [产品规格 SPEC](SPEC.md) · [贡献指南](CONTRIBUTING.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [更新日志](CHANGELOG.md) · [产品规格 SPEC](SPEC.md) · [贡献指南](CONTRIBUTING.md)
 
 </div>
 
@@ -44,19 +44,21 @@ Anthropic 开源的 **[Rattle](https://github.com/anthropics/rattle)** 编译器
 ### 1. 本机环境体检
 
 ```bash
-# 直接从 GitHub 运行（无需等待 npm 上架）：
+# 直接从 GitHub 运行：
 npx -y github:Etan330/rattle-mac doctor
 
-# 或全局安装后直接使用 `rattle-mac`：
+# 或全局安装：
 npm install -g github:Etan330/rattle-mac
 ```
 
-*（注：待发布到 npm 官方源后，也将支持短命令 `npx rattle-mac`。）*
+*（注：待完成 npm 2FA 发布后，短命令 `npx rattle-mac` 也将立即可用。）*
 
 > [!IMPORTANT]
-> **AnTT 与完整 Rattle 编译器的区分说明**
-> - **AnTT 证明（`.antt`）— 现在就能在 16 GiB+ Mac 本机零云费直接跑通**：安装 [OrbStack](https://orbstack.dev)（`brew install --cask orbstack && open -a OrbStack`），`rattle-mac` 会自动匿名拉取公开预构建镜像 `ghcr.io/etan330/rattle-mac-antt:latest`（免登录、$0/hr），也可通过 `--engine ssh` 连接任意 x86-64 Linux 主机。
-> - **完整 Rattle Bazel 编译器（`.rt` → 已验证 x86-64 ELF）**：需要一台完成自举的 x86-64 Linux (AVX2) 主机（可运行 `scripts/setup-remote-linux.sh --with-rattle-bootstrap` 一次，或通过 `--engine ssh` 连接已自举机器；按上游说明完整自举需 12 核 / 32 GiB RAM 跑 4～6 小时）。
+> **没有 32 GiB Linux 服务器也能直接用！**
+> 安装轻量容器引擎 [OrbStack](https://orbstack.dev)（`brew install --cask orbstack && open -a OrbStack`），它就能在本机充当 `$0/hr` 的 `linux/amd64` 运行环境，无需自己做 4～6 小时自举：
+> - **AnTT 证明（`.antt`）**：公开预构建 `ghcr.io/etan330/rattle-mac-antt:latest`（16 GiB Mac 实测 `0.76s`）。
+> - **快速 Rattle `.rt` 编译与类型检查（`--unproved`）**：社区预构建 [`ghcr.io/rattle-tools/rattle:slim`](https://github.com/rattle-tools/rattle-toolchain)（压缩仅 68 MB / 运行约 28 MB 内存，16 GiB Mac 实测 `0.26s`；*注：`--unproved` 不校验数学证明*）。
+> - **完整带证明 Rattle Bazel 编译（`.rt` → 已验证 x86-64 ELF）**：可直接拉取预烘焙标准库证明缓存的 `ghcr.io/rattle-tools/rattle:full`（约 2.37 GB / 峰值约 11 GiB 内存，16 GiB Mac 需将 OrbStack 内存上限调至 12 GiB 或用 24–32 GiB Mac），或通过 `--engine ssh` 连接远端 x86-64 Linux 主机。
 
 ### 2. 初始化项目与官方 Skills
 
@@ -65,6 +67,10 @@ mkdir my-proof && cd my-proof
 
 # 独立 AnTT 证明项目：本机 OrbStack Rosetta 2 零云费直跑
 rattle-mac init --engine rosetta-docker --scaffold antt --install-skills
+
+# 快速 Rattle .rt 编译/类型检查：本机 OrbStack + 68 MB rattle:slim
+rattle-mac init --engine rosetta-docker --scaffold rattle --image ghcr.io/rattle-tools/rattle:slim
+rattle-mac up && rattle-mac check --unproved
 
 # 或 Rattle Bazel 项目：连接自有 x86-64 Linux SSH 主机
 rattle-mac init --scaffold rattle --host user@your-x86-linux --install-skills
@@ -88,7 +94,7 @@ antt-project.json: 1 library checked together: 1 module(s), 2 declaration(s) adm
 [ok]     Verified | 2 verified | Holes (sorry): 0 | 0.76s
 ```
 
-### 3. 安全预览、检查、证明与关机
+### 4. 安全预览、检查、证明与关机
 
 ```bash
 rattle-mac check --dry-run          # 预览会上传哪些文件、拦截了哪些隐私文件
@@ -108,7 +114,7 @@ rattle-mac down                     # 幂等断开 SSH / 停止容器 / 销毁�
 | 引擎 | 适用场景 | 成本 | 安全隔离 |
 | :--- | :--- | :---: | :--- |
 | **`ssh`（自有主机）** | 8–16 GiB 轻薄本或已有 x86-64 Linux 服务器 | 已有资源 | `openrsync` 仅传审计后的 `--files-from` 清单 |
-| **`rosetta-docker`** | **16 GiB+ Apple Silicon Mac**（OrbStack / Docker Desktop 开 Rosetta 2），自动拉取公开 `ghcr.io/etan330/rattle-mac-antt:latest` | **$0/hr** | 仅把审计后文件同步到 `.rattlemac/staging` 再挂载进容器，绝不直挂原始目录 |
+| **`rosetta-docker`** | **16 GiB+ Apple Silicon Mac**（OrbStack / Docker Desktop 开 Rosetta 2），自动拉取 `rattle-mac-antt:latest`（`.antt`）或 `ghcr.io/rattle-tools/rattle:slim` / `:full`（`.rt`） | **$0/hr** | 仅把审计后文件同步到 `.rattlemac/staging` 再挂载进容器，绝不直挂原始目录 |
 | **`cloud`（Hetzner）** | 8–16 GiB MacBook 按需拉起 x86-64 云机 | 按小时计费 | Token 仅从环境变量读取（`HETZNER_API_TOKEN`），cloud-init 自动部署 15m 闲置关机 watchdog |
 
 ---
@@ -148,11 +154,12 @@ rattle-mac down                     # 幂等断开 SSH / 停止容器 / 销毁�
 | 层级 | 状态 | 运行环境 |
 | :--- | :--- | :--- |
 | TypeScript 类型检查与构建 | **已通过** | Apple Silicon MacBook（`arm64`，16 GiB，macOS 26.6.2，Node v26.0.0） |
-| 单元测试 + 集成测试（36/36：含平台检查、命令转义、隐私黑名单、防 `!.env` 绕过、软链接逃逸拦截、路径重映射、真实 AnTT 输出解析、自动停机状态机、真实 `openrsync` 增量同步、隔离假 SSH 全退出码 `0/1/2/3`、stdio MCP JSON-RPC 2.0、CLI 完整验收流程） | **已通过** | Apple Silicon MacBook（`arm64`）+ GitHub Actions `macos-latest` |
+| 单元测试 + 集成测试（37/37：含平台检查、命令转义、隐私黑名单、防 `!.env` 绕过、软链接逃逸拦截、路径重映射、真实 AnTT 与 `rattle-check` 输出解析、自动停机状态机、真实 `openrsync` 增量同步、隔离假 SSH 全退出码 `0/1/2/3`、stdio MCP JSON-RPC 2.0、CLI 完整验收流程） | **已通过** | Apple Silicon MacBook（`arm64`）+ GitHub Actions `macos-latest` |
 | 上游 `anthropics/rattle` Skills 在线拉取冒烟测试 | **已通过** | 完整拉取 5 个官方文件，二次运行不覆盖已有内容 |
 | 公开预构建容器镜像（`ghcr.io/etan330/rattle-mac-antt:latest`） | **已通过** | GitHub Actions `ubuntu-24.04` 构建（15m36s），匿名拉取 `HTTP 200` |
 | **Mac 本机真实 `linux/amd64`（OrbStack Rosetta 2）AnTT E2E 验证** | **已通过** | 16 GiB Apple Silicon MacBook：合法证明 `exit 0`（`0.76s` / 增量 `--recheck-core` `0.61s`）、错误证明 `exit 1`（`TypeMismatch` 精确映射 Mac 本地路径）、`?todo` 漏洞 `exit 3`、容器内实测 `.env`/`test.pem` 不存在、幂等 `down` |
-| **完整 Rattle Bazel 编译器自举（`.rt` → x86-64 ELF）E2E** | **尚未实测** | 需一台已完成自举的 32 GiB x86-64 Linux (AVX2) 主机（上游要求 12 核 / 32 GiB RAM 跑 4～6 小时），准备好后运行 `RATTLE_MAC_E2E_HOST=user@host bash tests/e2e/remote-smoke.sh` |
+| **Mac 本机真实 `linux/amd64`（OrbStack Rosetta 2）Rattle `.rt` 编译与检查 E2E（`--unproved`）** | **已通过** | 16 GiB Apple Silicon MacBook + 社区预构建 `ghcr.io/rattle-tools/rattle:slim`：成功编译并运行真实 `.rt` 程序、`rattle-mac check --unproved` `exit 0`（`0.26s`）、类型报错 `exit 1` 精确映射回 Mac `src/main.rt:1:26`、容器内 `.env`/`test.pem` 不存在 |
+| **完整带证明 Rattle Bazel（`.rt` → x86-64 ELF，`--proved`）E2E** | **尚未实测** | 可直接选用预烘焙缓存的 `ghcr.io/rattle-tools/rattle:full`（约 2.37 GB / 峰值约 11 GiB 内存）或远端 x86-64 Linux 主机（`RATTLE_MAC_E2E_HOST=user@host bash tests/e2e/remote-smoke.sh`） |
 
 ---
 

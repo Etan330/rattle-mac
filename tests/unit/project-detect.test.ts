@@ -47,6 +47,11 @@ describe('core/project', () => {
       'build',
       '//:sift',
     ]);
+    assert.deepEqual(defaultCheckCommand(info.kind, { target: info.defaultTarget, unproved: true }), [
+      'rattle-check',
+      '--unproved',
+      '.',
+    ]);
   });
 
   it('detects standalone AnTT projects', () => {

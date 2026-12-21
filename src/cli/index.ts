@@ -20,11 +20,12 @@ import { formatDurationCompact } from '../providers/auto-sleep.js';
 import { runMcpServer } from '../mcp/server.js';
 import { parseVerificationOutput } from '../remap/diagnostics.js';
 import { installUpstreamSkills } from '../skills/installer.js';
+import { validateDockerRef } from '../exec/shell-escape.js';
 import { planSync } from '../sync/planner.js';
 import { createProvider, ensureGitignoreHasStateDir, resolveProject } from './context.js';
 import { scaffoldProject } from './scaffold.js';
 
-export const CLI_VERSION = '0.2.0';
+export const CLI_VERSION = '0.2.1';
 
 interface ParsedFlags {
   positionals: string[];
@@ -37,10 +38,12 @@ interface ParsedFlags {
   version: boolean;
   test: boolean;
   recheckCore: boolean;
+  unproved: boolean;
   confirmDisableAutoSleep: boolean;
   engine?: EngineChoice;
   host?: string;
   remoteDir?: string;
+  image?: string;
   target?: string;
   only?: string;
   scaffold?: 'rattle' | 'antt';
@@ -60,6 +63,7 @@ function parseCliArgs(argv: readonly string[]): ParsedFlags {
     version: false,
     test: false,
     recheckCore: false,
+    unproved: false,
     confirmDisableAutoSleep: false,
     cwd: process.cwd(),
   };
@@ -108,6 +112,9 @@ function parseCliArgs(argv: readonly string[]): ParsedFlags {
       case '--recheck-core':
         flags.recheckCore = true;
         break;
+      case '--unproved':
+        flags.unproved = true;
+        break;
       case '--confirm-disable-auto-sleep':
         flags.confirmDisableAutoSleep = true;
         break;
@@ -127,6 +134,9 @@ function parseCliArgs(argv: readonly string[]): ParsedFlags {
         break;
       case '--remote-dir':
         flags.remoteDir = takeValue();
+        break;
+      case '--image':
+        flags.image = validateDockerRef(takeValue());
         break;
       case '--target':
         flags.target = takeValue();
@@ -198,8 +208,10 @@ Common options:
   --engine <mode>                auto | ssh | rosetta-docker | cloud
   --host <user@host>             SSH target host (BYO-SSH mode)
   --remote-dir <path>            Remote absolute POSIX workspace path
+  --image <docker-image>         Container image for rosetta-docker mode
   --target <target>              Bazel target (//:main) or AnTT dir (src)
   --only <prefix>                Filter Rattle .dev check output by function prefix
+  --unproved                     Fast syntax/type check via rattle-check --unproved (no proofs)
   --dry-run                      Preview safe sync plan without syncing or executing
   --json                         Emit structured machine-readable JSON output
   --auto-sleep <minutes>         Idle auto-sleep timeout (default: 15)
@@ -312,6 +324,9 @@ async function handleInit(flags: ParsedFlags): Promise<number> {
     autoSleepMinutes: autoSleep,
     ...(flags.confirmDisableAutoSleep ? { confirmAutoSleepOverride: true } : {}),
   };
+  if (flags.image && cfg.rosettaDocker) {
+    cfg.rosettaDocker.image = flags.image;
+  }
   if (flags.host) {
     cfg.ssh = {
       host: flags.host,
@@ -379,6 +394,7 @@ async function handleUp(flags: ParsedFlags): Promise<number> {
     engineOverride: flags.engine,
     hostOverride: flags.host,
     remoteDirOverride: flags.remoteDir,
+    imageOverride: flags.image,
     autoSleepMinutesOverride: flags.autoSleepMinutes,
   });
   const res = await provider.up();
@@ -446,6 +462,7 @@ async function handleVerify(mode: 'check' | 'prove', flags: ParsedFlags): Promis
     engineOverride: flags.engine,
     hostOverride: flags.host,
     remoteDirOverride: flags.remoteDir,
+    imageOverride: flags.image,
     autoSleepMinutesOverride: flags.autoSleepMinutes,
   });
 
@@ -456,6 +473,7 @@ async function handleVerify(mode: 'check' | 'prove', flags: ParsedFlags): Promis
           target,
           only: flags.only,
           runTests: flags.test,
+          unproved: flags.unproved,
           override: cfg?.commands?.check,
         })
       : defaultProveCommand(project.kind, {
@@ -517,9 +535,13 @@ async function handleVerify(mode: 'check' | 'prove', flags: ParsedFlags): Promis
 
   const sec = (result.durationMs / 1000).toFixed(2);
   if (result.status === 'verified') {
-    const theoremsLabel =
-      result.theoremsProved > 0 ? `${result.theoremsProved} verified | ` : '';
-    writeOut(`[ok]     Verified | ${theoremsLabel}Holes (sorry): ${result.holes} | ${sec}s`);
+    if (flags.unproved && mode === 'check') {
+      writeOut(`[ok]     Syntax & types OK (UNPROVED — no proofs checked) | ${sec}s`);
+    } else {
+      const theoremsLabel =
+        result.theoremsProved > 0 ? `${result.theoremsProved} verified | ` : '';
+      writeOut(`[ok]     Verified | ${theoremsLabel}Holes (sorry): ${result.holes} | ${sec}s`);
+    }
   } else if (result.status === 'holes') {
     writeOut(`[holes]  Incomplete proof | Holes (sorry/goals): ${result.holes} | ${sec}s`);
   } else if (result.status === 'env_error') {

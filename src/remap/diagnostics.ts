@@ -223,7 +223,9 @@ export function parseVerificationOutput(input: {
 
   const diagnostics = extractDiagnostics(combined).map((diag) => ({
     ...diag,
-    file: path.isAbsolute(diag.file) ? diag.file : path.join(input.localRoot, diag.file),
+    file: path.normalize(
+      path.isAbsolute(diag.file) ? diag.file : path.join(input.localRoot, diag.file),
+    ),
   }));
   const holes = countHoles(combined);
   const theoremsProved = extractTheoremsProved(combined);

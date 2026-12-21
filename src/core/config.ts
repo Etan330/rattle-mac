@@ -319,13 +319,18 @@ export function createDefaultConfig(opts: {
     .toLowerCase()
     .replace(/[^a-z0-9._-]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'project';
+  const projectKind = opts.projectKind ?? 'rattle-bazel';
+  const defaultImage =
+    projectKind === 'antt'
+      ? 'ghcr.io/etan330/rattle-mac-antt:latest'
+      : 'ghcr.io/rattle-tools/rattle:slim';
   return {
     schemaVersion: 1,
     engine: opts.engine ?? 'auto',
-    projectKind: opts.projectKind ?? 'rattle-bazel',
+    projectKind,
     ...(opts.target ? { target: opts.target } : {}),
     rosettaDocker: {
-      image: 'ghcr.io/etan330/rattle-mac-antt:latest',
+      image: defaultImage,
       containerName: `rattle-mac-${safeName}`,
       workdir: `/workspace/${safeName}`,
     },
