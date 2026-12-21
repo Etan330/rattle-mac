@@ -92,6 +92,7 @@ describe('providers/rosetta-docker (zero third-party binaries)', () => {
         image: DEFAULT_LOCAL_ANTT_IMAGE,
         containerName: 'rattle-mac-test-antt',
         workdir: '/workspace/test',
+        allowLowRam: true,
       },
       autoSleepMinutes: 15,
       dockerBin: '/opt/homebrew/bin/docker',
@@ -122,6 +123,7 @@ describe('providers/rosetta-docker (zero third-party binaries)', () => {
         containerName: 'rattle-mac-test-rattle',
         workdir: '/workspace/test',
         buildTarget: 'rattle-full',
+        allowLowRam: true,
       },
       autoSleepMinutes: 15,
       dockerBin: '/opt/homebrew/bin/docker',
@@ -149,6 +151,7 @@ describe('providers/rosetta-docker (zero third-party binaries)', () => {
         image: 'example.com/custom/checker:1.0',
         containerName: 'rattle-mac-test-custom',
         workdir: '/workspace/test',
+        allowLowRam: true,
       },
       autoSleepMinutes: 15,
       dockerBin: '/opt/homebrew/bin/docker',
@@ -183,17 +186,24 @@ describe('providers/rosetta-docker (zero third-party binaries)', () => {
       streamBuildOutput: false,
     });
 
-    // On this 16 GiB Mac, default must refuse.
-    if (os.totalmem() / 1024 ** 3 < 32) {
-      await assert.rejects(
-        () => provider.buildLocalImage({ target: 'rattle-full', streamOutput: false }),
-        (err: unknown) =>
-          err instanceof RattleMacError &&
-          err.exitCode === EXIT_ENV_ERROR &&
-          err.code === 'INSUFFICIENT_RAM_FOR_BOOTSTRAP',
-      );
-      assert.ok(!calls.some((c) => c.args[0] === 'build'));
-    }
+    // Stub doctor() to simulate a 16 GiB Mac deterministically on any CI runner (e.g. 7 GiB macos-latest).
+    provider.doctor = async () => ({
+      engine: 'rosetta-docker',
+      ok: true,
+      arch: 'x86_64 (emulated via Rosetta 2)',
+      hasAvx2: null,
+      memoryGiB: 16,
+      checks: [],
+    });
+
+    await assert.rejects(
+      () => provider.buildLocalImage({ target: 'rattle-full', streamOutput: false }),
+      (err: unknown) =>
+        err instanceof RattleMacError &&
+        err.exitCode === EXIT_ENV_ERROR &&
+        err.code === 'INSUFFICIENT_RAM_FOR_BOOTSTRAP',
+    );
+    assert.ok(!calls.some((c) => c.args[0] === 'build'));
 
     const res = await provider.buildLocalImage({
       target: 'rattle-full',
