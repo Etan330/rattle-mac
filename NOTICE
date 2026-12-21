@@ -1,0 +1,11 @@
+RattleMac
+Copyright 2026 Etan330 and RattleMac Contributors
+
+RattleMac is an independent macOS developer bridge and is not affiliated with,
+endorsed by, or sponsored by Anthropic PBC.
+
+Upstream attribution:
+RattleMac downloads and integrates documentation/skills directly from the open-source
+upstream repository `anthropics/rattle` (https://github.com/anthropics/rattle),
+Copyright 2026 Anthropic PBC, licensed under the Apache License, Version 2.0.
+Per upstream notices, `anthropics/rattle` is an unmaintained research preview.

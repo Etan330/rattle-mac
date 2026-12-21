@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.test-dist/
+.rattlemac/
+*.tgz
+.DS_Store
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+GROWTH_AND_STAR_PLAYBOOK.md

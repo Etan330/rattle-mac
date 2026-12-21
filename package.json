@@ -1,0 +1,58 @@
+{
+  "name": "rattle-mac",
+  "version": "0.1.0",
+  "description": "macOS-only developer bridge and local MCP server for Anthropic Rattle + AnTT proofs on x86-64 Linux (AVX2).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "rattle-mac": "./bin/rattle-mac.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "os": [
+    "darwin"
+  ],
+  "files": [
+    "bin/",
+    "dist/",
+    "scripts/",
+    "docker/",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "README.zh-CN.md"
+  ],
+  "keywords": [
+    "rattle",
+    "antt",
+    "macos",
+    "apple-silicon",
+    "formal-verification",
+    "mcp",
+    "rosetta",
+    "cli"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Etan330/rattle-mac.git"
+  },
+  "homepage": "https://github.com/Etan330/rattle-mac#readme",
+  "bugs": {
+    "url": "https://github.com/Etan330/rattle-mac/issues"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "build:test": "tsc -p tsconfig.test.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test:unit": "npm run build:test && node --test .test-dist/tests/unit/*.test.js",
+    "test:integration": "npm run build && npm run build:test && node --test .test-dist/tests/integration/*.test.js",
+    "test": "npm run build && npm run build:test && node --test .test-dist/tests/unit/*.test.js .test-dist/tests/integration/*.test.js",
+    "clean": "rm -rf dist .test-dist"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}

@@ -1,0 +1,74 @@
+# syntax=docker/dockerfile:1
+# RattleMac x86-64 Linux (AVX2) container definitions.
+# Designed for Apple Silicon Macs via Rosetta 2 (OrbStack / Docker Desktop) or Linux CI.
+#
+# Targets:
+#   - base:        Ubuntu 24.04 with gcc, git, rsync, curl, coreutils, Bazelisk
+#   - antt:        Builds the AnTT proof checker from anthropics/rattle (~15m, ~9 GiB RAM)
+#   - rattle-full: Full Rattle compiler bootstrap (4-6h on 12 cores, 32 GiB RAM per upstream README)
+
+FROM --platform=linux/amd64 ubuntu:24.04 AS base
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PATH="/root/.cargo/bin:/usr/local/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bash \
+    ca-certificates \
+    curl \
+    gcc \
+    g++ \
+    git \
+    libc6-dev \
+    make \
+    pkg-config \
+    python3 \
+    rsync \
+    xz-utils \
+  && rm -rf /var/lib/apt/lists/*
+
+ARG BAZELISK_VERSION=v1.25.0
+RUN curl -fsSL "https://github.com/bazelbuild/bazelisk/releases/download/${BAZELISK_VERSION}/bazelisk-linux-amd64" \
+      -o /usr/local/bin/bazel \
+  && chmod +x /usr/local/bin/bazel
+
+WORKDIR /workspace
+
+# Quick AVX2 preflight helper invoked by RattleMac or users launching the container manually.
+RUN printf '%s\n' \
+  '#!/usr/bin/env bash' \
+  'set -euo pipefail' \
+  'echo "arch=$(uname -m)"' \
+  'if grep -qw avx2 /proc/cpuinfo; then' \
+  '  echo "avx2=ok"' \
+  'else' \
+  '  echo "avx2=MISSING (enable Rosetta x86_64 emulation in OrbStack or Docker Desktop)" >&2' \
+  '  exit 2' \
+  'fi' \
+  'exec "$@"' > /usr/local/bin/rattle-mac-entrypoint.sh \
+  && chmod +x /usr/local/bin/rattle-mac-entrypoint.sh
+
+ENTRYPOINT ["/usr/local/bin/rattle-mac-entrypoint.sh"]
+CMD ["bash"]
+
+FROM base AS antt
+
+ARG RATTLE_REPO=https://github.com/anthropics/rattle.git
+ARG RATTLE_REF=main
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal \
+  && git clone --depth 1 --branch "${RATTLE_REF}" "${RATTLE_REPO}" /opt/rattle \
+  && cd /opt/rattle/antt \
+  && cargo build --release -p antt -p antt-core \
+  && ln -s /opt/rattle/antt/target/release/antt /usr/local/bin/antt \
+  && ln -s /opt/rattle/antt/target/release/antt-core /usr/local/bin/antt-core \
+  && rm -rf /opt/rattle/antt/target/release/deps /opt/rattle/antt/target/release/build
+
+FROM antt AS rattle-full
+
+# Upstream note (anthropics/rattle/rattle/README.md):
+# Bootstrapping the full self-hosted Rattle compiler takes 4-6 hours on 12 cores with 32 GiB RAM.
+RUN rustup target add x86_64-unknown-linux-musl \
+  && cd /opt/rattle/rattle \
+  && ./bootstrap.sh \
+  && ln -s /opt/rattle/rattle/build/rattle /usr/local/bin/rattle
