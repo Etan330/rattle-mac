@@ -7,6 +7,7 @@
 *macOS-only developer bridge, dual-engine runner, safe incremental sync, and zero-dependency local MCP server for x86-64 Linux (AVX2).*
 
 [![CI (macOS)](https://github.com/Etan330/rattle-mac/actions/workflows/ci.yml/badge.svg)](https://github.com/Etan330/rattle-mac/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/rattle-mac.svg)](https://www.npmjs.com/package/rattle-mac)
 [![Platform: macOS](https://img.shields.io/badge/platform-macOS%20(arm64%20%7C%20x86__64)-black?logo=apple)](https://github.com/Etan330/rattle-mac)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Dependencies: 0](https://img.shields.io/badge/runtime%20deps-0-brightgreen.svg)](package.json)
@@ -67,14 +68,11 @@ flowchart LR
 ### 1. Run `doctor` (check your Mac)
 
 ```bash
-# Run immediately from GitHub:
-npx -y github:Etan330/rattle-mac doctor
+npx rattle-mac doctor
 
 # Or install globally:
-npm install -g github:Etan330/rattle-mac
+npm install -g rattle-mac
 ```
-
-*(Note: `npx rattle-mac` will also work once npm 2FA publish is completed.)*
 
 > [!IMPORTANT]
 > **No 32 GiB Linux server required to start on Apple Silicon!**
@@ -175,7 +173,7 @@ Run `rattle-mac mcp` over stdio JSON-RPC 2.0. Example Claude Code / Cursor / MCP
   "mcpServers": {
     "rattle-mac": {
       "command": "npx",
-      "args": ["-y", "github:Etan330/rattle-mac", "mcp"]
+      "args": ["-y", "rattle-mac", "mcp"]
     }
   }
 }
@@ -215,6 +213,7 @@ Exposed tools:
 | :--- | :--- | :--- |
 | TypeScript typecheck & build | **Verified** | Apple Silicon MacBook (`arm64`, 16 GiB, macOS 26.6.2, Node v26.0.0) |
 | Unit & integration tests (37/37: platform, shell escaping, privacy deny-list, `!.env` resistance, symlink escape, path remapper, real AnTT & `rattle-check` output parsing, auto-sleep state machine, real `/usr/bin/rsync` openrsync delta sync, isolated fake-SSH E2E, stdio MCP JSON-RPC 2.0, CLI acceptance lifecycle) | **Verified** | Apple Silicon MacBook (`arm64`) + GitHub Actions `macos-latest` |
+| Live npm distribution ([`rattle-mac`](https://www.npmjs.com/package/rattle-mac)) | **Verified** | `rattle-mac@0.2.1` published to npm; `npx -y rattle-mac@0.2.1 doctor` passed on Apple Silicon macOS |
 | Online upstream skills fetch (`anthropics/rattle`) | **Verified** | Downloads all 5 files cleanly & preserves existing files on rerun |
 | Prebuilt public container (`ghcr.io/etan330/rattle-mac-antt:latest`) | **Verified** | Built on GitHub Actions `ubuntu-24.04` (15m36s), anonymous pull `HTTP 200` |
 | **Real `linux/amd64` (OrbStack Rosetta 2) AnTT E2E on Mac** | **Verified** | 16 GiB Apple Silicon MacBook: exit `0` verified (`0.76s` / `0.61s` incremental `--recheck-core`), exit `1` Mac-remapped `TypeMismatch` (`src/Lib.antt:9:14`), exit `3` `?todo` hole detection, `.env`/`test.pem` absent inside container, idempotent `down` |
@@ -227,9 +226,9 @@ Exposed tools:
 
 - [x] **v0.1** — Dual-engine CLI (`doctor`, `init`, `up`, `check`, `prove`, `status`, `down`), safe `openrsync` sync, path remapper, exit codes `0/1/2/3`, `--json`, upstream `skills/rattle` & `skills/antt` installer, Hetzner cloud adapter + 15m idle watchdog, zero-dependency stdio MCP server, `docker/Dockerfile`, GitHub Actions CI, Homebrew formula template
 - [x] **v0.2** — Public prebuilt GHCR image (`ghcr.io/etan330/rattle-mac-antt:latest`), 16 GiB+ Apple Silicon OrbStack Rosetta 2 auto-discovery & live AnTT E2E (`exit 0/1/3` + container privacy isolation)
-- [x] **v0.2.1** — Added `--image` & `--unproved`, normalized `package.json` `bin` for zero-warning npm publish readiness, and live-verified real `.rt` Rattle compilation via community prebuilt `ghcr.io/rattle-tools/rattle:slim` on 16 GiB Apple Silicon OrbStack
+- [x] **v0.2.1** — Published to npm (`npx rattle-mac`), added `--image` & `--unproved`, normalized `package.json` `bin`, and live-verified real `.rt` Rattle compilation via community prebuilt `ghcr.io/rattle-tools/rattle:slim` on 16 GiB Apple Silicon OrbStack
 - [ ] **Real `--proved` Rattle Bazel E2E** (via `ghcr.io/rattle-tools/rattle:full` or remote x86-64 Linux) + recorded 10-second real terminal GIF
-- [ ] **Official Homebrew tap & npm publication**
+- [ ] **Official Homebrew tap**
 
 ---
 

@@ -5,7 +5,7 @@ All notable changes to **RattleMac** are documented in this file.
 ## [0.2.1] — 2026-12-21
 
 ### Added
-- Normalized `package.json` `bin` path (`bin/rattle-mac.js`) for zero-warning `npm publish` readiness (awaiting interactive 2FA publish).
+- **Published live to npm** as [`rattle-mac@0.2.1`](https://www.npmjs.com/package/rattle-mac) (verified via `npx -y rattle-mac@0.2.1 --version` and `npx -y rattle-mac@0.2.1 doctor`) and normalized `package.json` `bin` path (`bin/rattle-mac.js`) for zero-warning publishing.
 - **`--image <docker-image>`** CLI flag to select or override the container image used by `rosetta-docker` (defaults to `ghcr.io/rattle-tools/rattle:slim` for Rattle projects and `ghcr.io/etan330/rattle-mac-antt:latest` for standalone AnTT projects).
 - **`--unproved`** flag for `rattle-mac check`, invoking `rattle-check --unproved .` for fast syntax & type checking (~0.26s on Apple Silicon via OrbStack Rosetta 2) with explicit `UNPROVED — no proofs checked` reporting.
 - Root-safe `--user 0` container launch in `RosettaDockerProvider.up()` for non-root upstream images mounted against `.rattlemac/staging`.

@@ -7,6 +7,7 @@
 *专为 macOS 打造的极简桥接工具：双引擎智能切换、不可绕过的隐私安全同步、报错本地路径重映射、15 分钟闲置自动停机与零依赖本地 MCP Server。*
 
 [![CI (macOS)](https://github.com/Etan330/rattle-mac/actions/workflows/ci.yml/badge.svg)](https://github.com/Etan330/rattle-mac/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/rattle-mac.svg)](https://www.npmjs.com/package/rattle-mac)
 [![Platform: macOS](https://img.shields.io/badge/platform-macOS%20(arm64%20%7C%20x86__64)-black?logo=apple)](https://github.com/Etan330/rattle-mac)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Dependencies: 0](https://img.shields.io/badge/runtime%20deps-0-brightgreen.svg)](package.json)
@@ -44,14 +45,11 @@ Anthropic 开源的 **[Rattle](https://github.com/anthropics/rattle)** 编译器
 ### 1. 本机环境体检
 
 ```bash
-# 直接从 GitHub 运行：
-npx -y github:Etan330/rattle-mac doctor
+npx rattle-mac doctor
 
 # 或全局安装：
-npm install -g github:Etan330/rattle-mac
+npm install -g rattle-mac
 ```
-
-*（注：待完成 npm 2FA 发布后，短命令 `npx rattle-mac` 也将立即可用。）*
 
 > [!IMPORTANT]
 > **没有 32 GiB Linux 服务器也能直接用！**
@@ -128,7 +126,7 @@ rattle-mac down                     # 幂等断开 SSH / 停止容器 / 销毁�
   "mcpServers": {
     "rattle-mac": {
       "command": "npx",
-      "args": ["-y", "github:Etan330/rattle-mac", "mcp"]
+      "args": ["-y", "rattle-mac", "mcp"]
     }
   }
 }
@@ -155,6 +153,7 @@ rattle-mac down                     # 幂等断开 SSH / 停止容器 / 销毁�
 | :--- | :--- | :--- |
 | TypeScript 类型检查与构建 | **已通过** | Apple Silicon MacBook（`arm64`，16 GiB，macOS 26.6.2，Node v26.0.0） |
 | 单元测试 + 集成测试（37/37：含平台检查、命令转义、隐私黑名单、防 `!.env` 绕过、软链接逃逸拦截、路径重映射、真实 AnTT 与 `rattle-check` 输出解析、自动停机状态机、真实 `openrsync` 增量同步、隔离假 SSH 全退出码 `0/1/2/3`、stdio MCP JSON-RPC 2.0、CLI 完整验收流程） | **已通过** | Apple Silicon MacBook（`arm64`）+ GitHub Actions `macos-latest` |
+| npm 官方源分发（[`rattle-mac`](https://www.npmjs.com/package/rattle-mac)） | **已通过** | `rattle-mac@0.2.1` 已正式发布；实测 `npx -y rattle-mac@0.2.1 doctor` 秒级通过 |
 | 上游 `anthropics/rattle` Skills 在线拉取冒烟测试 | **已通过** | 完整拉取 5 个官方文件，二次运行不覆盖已有内容 |
 | 公开预构建容器镜像（`ghcr.io/etan330/rattle-mac-antt:latest`） | **已通过** | GitHub Actions `ubuntu-24.04` 构建（15m36s），匿名拉取 `HTTP 200` |
 | **Mac 本机真实 `linux/amd64`（OrbStack Rosetta 2）AnTT E2E 验证** | **已通过** | 16 GiB Apple Silicon MacBook：合法证明 `exit 0`（`0.76s` / 增量 `--recheck-core` `0.61s`）、错误证明 `exit 1`（`TypeMismatch` 精确映射 Mac 本地路径）、`?todo` 漏洞 `exit 3`、容器内实测 `.env`/`test.pem` 不存在、幂等 `down` |
