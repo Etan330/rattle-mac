@@ -3,8 +3,8 @@
 class RattleMac < Formula
   desc "macOS-only bridge and local MCP server for Anthropic Rattle + AnTT proofs"
   homepage "https://github.com/Etan330/rattle-mac"
-  url "https://github.com/Etan330/rattle-mac/archive/refs/tags/v0.2.0.tar.gz"
-  sha256 "ac0cdb4fa5a4f00598c7eb5c02a1115bf9d143a00d21d94c4f41519855d2edf6"
+  url "https://github.com/Etan330/rattle-mac/archive/refs/tags/v0.2.1.tar.gz"
+  sha256 "e7717b0cd0bdc42236ebcfea2217f8c5e734ff2b0dec90209afda9da497973fb"
   license "Apache-2.0"
 
   depends_on :macos
